@@ -288,7 +288,19 @@ void Sih::parameters_updated()
 		}
 	}
 
+	// initial heading (SIH_LOC_YAW0): _q starts as the identity (heading 0); a nonzero value, or a change of it,
+	// sets the yaw of _q (level) and takes the _q_E branch below. 0 on every start leaves _q untouched.
+	const float yaw0_rad = math::radians(_sih_yaw0.get());
+	const bool yaw0_changed = (fabsf(yaw0_rad - _yaw0_applied_rad) > FLT_EPSILON);
+
+	if (yaw0_changed) {
+		_q = Quatf(Eulerf(0.f, 0.f, yaw0_rad));
+		_q.normalize();
+		_yaw0_applied_rad = yaw0_rad;
+	}
+
 	if (!_lpos_ref.isInitialized()
+	    || yaw0_changed
 	    || (fabsf(static_cast<float>(_lpos_ref.getProjectionReferenceLat()) - _sih_lat0.get()) > FLT_EPSILON)
 	    || (fabsf(static_cast<float>(_lpos_ref.getProjectionReferenceLon()) - _sih_lon0.get()) > FLT_EPSILON)
 	    || (fabsf(_lpos_ref_alt - _sih_h0.get()) > FLT_EPSILON)) {

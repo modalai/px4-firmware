@@ -248,6 +248,21 @@ parameters:
       max: 8848.0
       decimal: 2
       increment: 0.01
+    SIH_LOC_YAW0:
+      description:
+        short: Initial heading
+        long: |-
+          Heading (yaw, 0 = north, 90 = east, 180 = south) the vehicle has when SIH starts.
+          It is applied when the module starts (so also after a SIH stop and start) and when
+          this value changes, and only changes the vehicle's attitude, not the estimator:
+          EKF2 still starts at its own heading. 0 keeps the level, north-facing start.
+      type: float
+      default: 0.0
+      unit: deg
+      min: -180
+      max: 180
+      decimal: 1
+      increment: 1
     SIH_DISTSNSR_MIN:
       description:
         short: distance sensor minimum range
