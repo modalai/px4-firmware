@@ -389,6 +389,9 @@ private:
 		(ParamFloat<px4::params::SIH_GYR_NOISE_Z>) _sih_gyr_noise_z,
 		(ParamFloat<px4::params::SIH_ACC_NOISE_X>) _sih_acc_noise_x,
 		(ParamFloat<px4::params::SIH_ACC_NOISE_Y>) _sih_acc_noise_y,
-		(ParamFloat<px4::params::SIH_ACC_NOISE_Z>) _sih_acc_noise_z
+		(ParamFloat<px4::params::SIH_ACC_NOISE_Z>) _sih_acc_noise_z,
+		(ParamFloat<px4::params::SIH_GYR_UNOIS_X>) _sih_gyr_unois_x,
+		(ParamFloat<px4::params::SIH_GYR_UNOIS_Y>) _sih_gyr_unois_y,
+		(ParamFloat<px4::params::SIH_GYR_UNOIS_Z>) _sih_gyr_unois_z
 	)
 };

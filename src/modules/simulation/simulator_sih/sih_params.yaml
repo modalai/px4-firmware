@@ -541,3 +541,48 @@ parameters:
       max: 5.0
       decimal: 4
       increment: 0.001
+    SIH_GYR_UNOIS_X:
+      description:
+        short: Gyro noise std X (not armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated gyro sample
+          while the vehicle is not armed (no thrust), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+          SIH_GYR_NOISE_X is the armed value.
+      type: float
+      default: 0.01
+      unit: rad/s
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.0001
+    SIH_GYR_UNOIS_Y:
+      description:
+        short: Gyro noise std Y (not armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated gyro sample
+          while the vehicle is not armed (no thrust), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+          SIH_GYR_NOISE_Y is the armed value.
+      type: float
+      default: 0.01
+      unit: rad/s
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.0001
+    SIH_GYR_UNOIS_Z:
+      description:
+        short: Gyro noise std Z (not armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated gyro sample
+          while the vehicle is not armed (no thrust), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+          SIH_GYR_NOISE_Z is the armed value.
+      type: float
+      default: 0.01
+      unit: rad/s
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.0001

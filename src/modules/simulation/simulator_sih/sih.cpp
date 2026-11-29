@@ -839,7 +839,7 @@ void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us)
 	} else {
 		// Lower noise when not armed
 		accel_noise = noiseGauss3f(0.1f, 0.1f, 0.1f);
-		gyro_noise = noiseGauss3f(0.01f, 0.01f, 0.01f);
+		gyro_noise = noiseGauss3f(_sih_gyr_unois_x.get(), _sih_gyr_unois_y.get(), _sih_gyr_unois_z.get());
 	}
 
 	Vector3f specific_force_B = R_E2B * _specific_force_E;
