@@ -833,8 +833,8 @@ void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us)
 	Vector3f gyro_noise;
 
 	if (_T_B.longerThan(FLT_EPSILON)) {
-		accel_noise = noiseGauss3f(0.5f, 1.7f, 1.4f);
-		gyro_noise = noiseGauss3f(0.14f, 0.07f, 0.03f);
+		accel_noise = noiseGauss3f(_sih_acc_noise_x.get(), _sih_acc_noise_y.get(), _sih_acc_noise_z.get());
+		gyro_noise = noiseGauss3f(_sih_gyr_noise_x.get(), _sih_gyr_noise_y.get(), _sih_gyr_noise_z.get());
 
 	} else {
 		// Lower noise when not armed

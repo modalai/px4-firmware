@@ -457,3 +457,87 @@ parameters:
       max: 2.0
       decimal: 2
       increment: 0.05
+    SIH_GYR_NOISE_X:
+      description:
+        short: Gyro noise std X (armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated gyro sample
+          while the vehicle is armed (thrust > 0), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+      type: float
+      default: 0.14
+      unit: rad/s
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.001
+    SIH_GYR_NOISE_Y:
+      description:
+        short: Gyro noise std Y (armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated gyro sample
+          while the vehicle is armed (thrust > 0), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+      type: float
+      default: 0.07
+      unit: rad/s
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.001
+    SIH_GYR_NOISE_Z:
+      description:
+        short: Gyro noise std Z (armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated gyro sample
+          while the vehicle is armed (thrust > 0), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+      type: float
+      default: 0.03
+      unit: rad/s
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.001
+    SIH_ACC_NOISE_X:
+      description:
+        short: Accelerometer noise std X (armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated accel sample
+          while the vehicle is armed (thrust > 0), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+      type: float
+      default: 0.5
+      unit: m/s^2
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.001
+    SIH_ACC_NOISE_Y:
+      description:
+        short: Accelerometer noise std Y (armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated accel sample
+          while the vehicle is armed (thrust > 0), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+      type: float
+      default: 1.7
+      unit: m/s^2
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.001
+    SIH_ACC_NOISE_Z:
+      description:
+        short: Accelerometer noise std Z (armed)
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated accel sample
+          while the vehicle is armed (thrust > 0), per sample at the SIH loop rate (about 1 kHz).
+          The default is the stock SIH value. Spectral density = value / sqrt(loop rate / 2).
+      type: float
+      default: 1.4
+      unit: m/s^2
+      min: 0.0
+      max: 5.0
+      decimal: 4
+      increment: 0.001

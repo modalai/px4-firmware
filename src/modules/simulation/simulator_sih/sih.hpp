@@ -383,6 +383,12 @@ private:
 		(ParamFloat<px4::params::SIH_RNGBC_NOISE>) _sih_ranging_beacon_noise,
 		(ParamInt<px4::params::SIH_EXT_CONTACT>) _sih_ext_contact,
 		(ParamInt<px4::params::SIH_GND_MODE>) _sih_gnd_mode,
-		(ParamFloat<px4::params::SIH_GND_MU>) _sih_gnd_mu
+		(ParamFloat<px4::params::SIH_GND_MU>) _sih_gnd_mu,
+		(ParamFloat<px4::params::SIH_GYR_NOISE_X>) _sih_gyr_noise_x,
+		(ParamFloat<px4::params::SIH_GYR_NOISE_Y>) _sih_gyr_noise_y,
+		(ParamFloat<px4::params::SIH_GYR_NOISE_Z>) _sih_gyr_noise_z,
+		(ParamFloat<px4::params::SIH_ACC_NOISE_X>) _sih_acc_noise_x,
+		(ParamFloat<px4::params::SIH_ACC_NOISE_Y>) _sih_acc_noise_y,
+		(ParamFloat<px4::params::SIH_ACC_NOISE_Z>) _sih_acc_noise_z
 	)
 };
