@@ -33,3 +33,36 @@ parameters:
       type: float
       default: 0.0
       unit: gauss
+    SIM_MAG_NOISE_X:
+      description:
+        short: simulated magnetometer X noise std
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated magnetometer sample (50 Hz). The default is the stock value.
+      type: float
+      default: 0.02
+      unit: gauss
+      min: 0
+      max: 1
+      decimal: 4
+    SIM_MAG_NOISE_Y:
+      description:
+        short: simulated magnetometer Y noise std
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated magnetometer sample (50 Hz). The default is the stock value.
+      type: float
+      default: 0.02
+      unit: gauss
+      min: 0
+      max: 1
+      decimal: 4
+    SIM_MAG_NOISE_Z:
+      description:
+        short: simulated magnetometer Z noise std
+        long: |-
+          Standard deviation of the white Gaussian noise added to every simulated magnetometer sample (50 Hz). The default is the stock value.
+      type: float
+      default: 0.03
+      unit: gauss
+      min: 0
+      max: 1
+      decimal: 4

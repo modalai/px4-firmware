@@ -127,6 +127,17 @@ private:
 
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::SIM_GPS_USED>)      _sim_gps_used,
+		(ParamFloat<px4::params::SIM_GPS_EPH>)     _sim_gps_eph,
+		(ParamFloat<px4::params::SIM_GPS_EPV>)     _sim_gps_epv,
+		(ParamFloat<px4::params::SIM_GPS_HDOP>)    _sim_gps_hdop,
+		(ParamFloat<px4::params::SIM_GPS_VDOP>)    _sim_gps_vdop,
+		(ParamFloat<px4::params::SIM_GPS_SACC>)    _sim_gps_sacc,
+		(ParamFloat<px4::params::SIM_GPS_POS_STD>) _sim_gps_pos_std,
+		(ParamFloat<px4::params::SIM_GPS_ALT_STD>) _sim_gps_alt_std,
+		(ParamFloat<px4::params::SIM_GPS_POS_TAU>) _sim_gps_pos_tau,
+		(ParamFloat<px4::params::SIM_GPS_POS_WN>)  _sim_gps_pos_wn,
+		(ParamFloat<px4::params::SIM_GPS_VEL_STD>) _sim_gps_vel_std,
+		(ParamFloat<px4::params::SIM_GPS_VEL_TAU>) _sim_gps_vel_tau,
 		(ParamFloat<px4::params::SENS_GPS1_OFFX>)  _param_gps1_offx,
 		(ParamFloat<px4::params::SENS_GPS1_OFFY>)  _param_gps1_offy
 	)

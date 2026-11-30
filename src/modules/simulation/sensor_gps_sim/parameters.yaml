@@ -22,3 +22,122 @@ parameters:
       default: 10
       min: 0
       max: 50
+    SIM_GPS_EPH:
+      description:
+        short: simulated GPS horizontal accuracy (eph)
+        long: |-
+          Reported horizontal position accuracy while there is a fix. The default is the stock value.
+      type: float
+      default: 0.9
+      unit: m
+      min: 0.01
+      max: 100
+      decimal: 3
+    SIM_GPS_EPV:
+      description:
+        short: simulated GPS vertical accuracy (epv)
+        long: |-
+          Reported vertical position accuracy while there is a fix. The default is the stock value.
+      type: float
+      default: 1.78
+      unit: m
+      min: 0.01
+      max: 100
+      decimal: 3
+    SIM_GPS_HDOP:
+      description:
+        short: simulated GPS HDOP
+        long: |-
+          Reported horizontal dilution of precision while there is a fix. The default is the stock value.
+      type: float
+      default: 0.7
+      min: 0.1
+      max: 50
+      decimal: 3
+    SIM_GPS_VDOP:
+      description:
+        short: simulated GPS VDOP
+        long: |-
+          Reported vertical dilution of precision while there is a fix. The default is the stock value.
+      type: float
+      default: 1.1
+      min: 0.1
+      max: 50
+      decimal: 3
+    SIM_GPS_SACC:
+      description:
+        short: simulated GPS speed accuracy
+        long: |-
+          Reported speed accuracy (s_variance_m_s) while there is a fix. The default is the stock value.
+      type: float
+      default: 0.4
+      unit: m/s
+      min: 0.01
+      max: 20
+      decimal: 3
+    SIM_GPS_POS_STD:
+      description:
+        short: simulated GPS horizontal wander std
+        long: |-
+          Stationary standard deviation per axis of the slow Gauss-Markov wander of the whole fix (time constant SIM_GPS_POS_TAU). Negative (the default) keeps the stock noise model and ignores SIM_GPS_ALT_STD, SIM_GPS_POS_TAU, SIM_GPS_POS_WN.
+      type: float
+      default: -1.0
+      unit: m
+      min: -1
+      max: 100
+      decimal: 3
+    SIM_GPS_ALT_STD:
+      description:
+        short: simulated GPS vertical wander std
+        long: |-
+          Stationary standard deviation of the vertical wander. Negative: 1.5 times SIM_GPS_POS_STD. Only used when SIM_GPS_POS_STD is not negative.
+      type: float
+      default: -1.0
+      unit: m
+      min: -1
+      max: 100
+      decimal: 3
+    SIM_GPS_POS_TAU:
+      description:
+        short: simulated GPS wander time constant
+        long: |-
+          Time constant of the position wander. Only used when SIM_GPS_POS_STD is not negative.
+      type: float
+      default: 30.0
+      unit: s
+      min: 0.1
+      max: 1000
+      decimal: 3
+    SIM_GPS_POS_WN:
+      description:
+        short: simulated GPS white position noise
+        long: |-
+          Standard deviation of the white noise added to each position sample, on top of the wander. Only used when SIM_GPS_POS_STD is not negative.
+      type: float
+      default: 0.0
+      unit: m
+      min: 0
+      max: 10
+      decimal: 3
+    SIM_GPS_VEL_STD:
+      description:
+        short: simulated GPS velocity noise std
+        long: |-
+          Stationary standard deviation per axis of the velocity noise (vertical 1.2 times). Negative (the default) keeps the stock noise model.
+      type: float
+      default: -1.0
+      unit: m/s
+      min: -1
+      max: 10
+      decimal: 3
+    SIM_GPS_VEL_TAU:
+      description:
+        short: simulated GPS velocity noise time constant
+        long: |-
+          Time constant of the velocity noise. Only used when SIM_GPS_VEL_STD is not negative.
+      type: float
+      default: 1.0
+      unit: s
+      min: 0.1
+      max: 100
+      decimal: 3

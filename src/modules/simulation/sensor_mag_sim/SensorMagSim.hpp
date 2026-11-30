@@ -91,6 +91,9 @@ private:
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::SIM_MAG_OFFSET_X>) _sim_mag_offset_x,
 		(ParamFloat<px4::params::SIM_MAG_OFFSET_Y>) _sim_mag_offset_y,
-		(ParamFloat<px4::params::SIM_MAG_OFFSET_Z>) _sim_mag_offset_z
+		(ParamFloat<px4::params::SIM_MAG_OFFSET_Z>) _sim_mag_offset_z,
+		(ParamFloat<px4::params::SIM_MAG_NOISE_X>)  _sim_mag_noise_x,
+		(ParamFloat<px4::params::SIM_MAG_NOISE_Y>)  _sim_mag_noise_y,
+		(ParamFloat<px4::params::SIM_MAG_NOISE_Z>)  _sim_mag_noise_z
 	)
 };

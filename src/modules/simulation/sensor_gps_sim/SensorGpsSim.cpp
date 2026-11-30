@@ -118,28 +118,58 @@ void SensorGpsSim::Run()
 		vehicle_global_position_s gpos{};
 		_vehicle_global_position_sub.copy(&gpos);
 
-		// Correlated Markov process position noise (matching GZBridge model)
-		_gps_pos_noise_n = _pos_markov_time * _gps_pos_noise_n +
-				   _pos_random_walk * generate_wgn() * _pos_noise_amplitude;
+		constexpr float kDt = 0.125f; // 8 Hz
 
-		_gps_pos_noise_e = _pos_markov_time * _gps_pos_noise_e +
-				   _pos_random_walk * generate_wgn() * _pos_noise_amplitude;
+		if (_sim_gps_pos_std.get() < 0.f) {
+			// stock: correlated Markov process position noise (matching GZBridge model)
+			_gps_pos_noise_n = _pos_markov_time * _gps_pos_noise_n +
+					   _pos_random_walk * generate_wgn() * _pos_noise_amplitude;
 
-		_gps_pos_noise_d = _pos_markov_time * _gps_pos_noise_d +
-				   _pos_random_walk * generate_wgn() * _pos_noise_amplitude * 1.5f;
+			_gps_pos_noise_e = _pos_markov_time * _gps_pos_noise_e +
+					   _pos_random_walk * generate_wgn() * _pos_noise_amplitude;
 
-		const double latitude = gpos.lat + math::degrees((double)_gps_pos_noise_n / CONSTANTS_RADIUS_OF_EARTH);
-		const double longitude = gpos.lon + math::degrees((double)_gps_pos_noise_e / CONSTANTS_RADIUS_OF_EARTH);
-		const double altitude = (double)(gpos.alt + _gps_pos_noise_d);
+			_gps_pos_noise_d = _pos_markov_time * _gps_pos_noise_d +
+					   _pos_random_walk * generate_wgn() * _pos_noise_amplitude * 1.5f;
 
-		_gps_vel_noise_n = _vel_markov_time * _gps_vel_noise_n +
-				   _vel_noise_density * generate_wgn() * _vel_noise_amplitude;
+		} else {
+			// SIM_GPS_POS_STD / SIM_GPS_ALT_STD: stationary std of a first-order Gauss-Markov wander with time constant
+			// SIM_GPS_POS_TAU (a slow random walk of the whole fix), SIM_GPS_POS_WN is white noise on top
+			const float tau = fmaxf(_sim_gps_pos_tau.get(), 0.1f);
+			const float a = expf(-kDt / tau);
+			const float drive = sqrtf(1.f - a * a);
+			const float std_h = _sim_gps_pos_std.get();
+			const float std_v = _sim_gps_alt_std.get() >= 0.f ? _sim_gps_alt_std.get() : 1.5f * std_h;
+			_gps_pos_noise_n = a * _gps_pos_noise_n + drive * std_h * generate_wgn();
+			_gps_pos_noise_e = a * _gps_pos_noise_e + drive * std_h * generate_wgn();
+			_gps_pos_noise_d = a * _gps_pos_noise_d + drive * std_v * generate_wgn();
+		}
 
-		_gps_vel_noise_e = _vel_markov_time * _gps_vel_noise_e +
-				   _vel_noise_density * generate_wgn() * _vel_noise_amplitude;
+		const float wn = _sim_gps_pos_std.get() < 0.f ? 0.f : _sim_gps_pos_wn.get();
+		const double latitude = gpos.lat + math::degrees((double)(_gps_pos_noise_n + wn * (wn > 0.f ? generate_wgn() : 0.f)) /
+					CONSTANTS_RADIUS_OF_EARTH);
+		const double longitude = gpos.lon + math::degrees((double)(_gps_pos_noise_e + wn * (wn > 0.f ? generate_wgn() : 0.f)) /
+					 CONSTANTS_RADIUS_OF_EARTH);
+		const double altitude = (double)(gpos.alt + _gps_pos_noise_d + wn * (wn > 0.f ? generate_wgn() : 0.f));
 
-		_gps_vel_noise_d = _vel_markov_time * _gps_vel_noise_d +
-				   _vel_noise_density * generate_wgn() * _vel_noise_amplitude * 1.2f;
+		if (_sim_gps_vel_std.get() < 0.f) {
+			_gps_vel_noise_n = _vel_markov_time * _gps_vel_noise_n +
+					   _vel_noise_density * generate_wgn() * _vel_noise_amplitude;
+
+			_gps_vel_noise_e = _vel_markov_time * _gps_vel_noise_e +
+					   _vel_noise_density * generate_wgn() * _vel_noise_amplitude;
+
+			_gps_vel_noise_d = _vel_markov_time * _gps_vel_noise_d +
+					   _vel_noise_density * generate_wgn() * _vel_noise_amplitude * 1.2f;
+
+		} else {
+			const float tau = fmaxf(_sim_gps_vel_tau.get(), 0.1f);
+			const float a = expf(-kDt / tau);
+			const float drive = sqrtf(1.f - a * a);
+			const float std_v = _sim_gps_vel_std.get();
+			_gps_vel_noise_n = a * _gps_vel_noise_n + drive * std_v * generate_wgn();
+			_gps_vel_noise_e = a * _gps_vel_noise_e + drive * std_v * generate_wgn();
+			_gps_vel_noise_d = a * _gps_vel_noise_d + drive * std_v * 1.2f * generate_wgn();
+		}
 
 		const Vector3f gps_vel = Vector3f{lpos.vx + _gps_vel_noise_n, lpos.vy + _gps_vel_noise_e, lpos.vz + _gps_vel_noise_d};
 
@@ -155,12 +185,12 @@ void SensorGpsSim::Run()
 		if (_sim_gps_used.get() >= 4) {
 			// fix
 			sensor_gps.fix_type = 3; // 3D fix
-			sensor_gps.s_variance_m_s = 0.4f;
+			sensor_gps.s_variance_m_s = _sim_gps_sacc.get();
 			sensor_gps.c_variance_rad = 0.1f;
-			sensor_gps.eph = 0.9f;
-			sensor_gps.epv = 1.78f;
-			sensor_gps.hdop = 0.7f;
-			sensor_gps.vdop = 1.1f;
+			sensor_gps.eph = _sim_gps_eph.get();
+			sensor_gps.epv = _sim_gps_epv.get();
+			sensor_gps.hdop = _sim_gps_hdop.get();
+			sensor_gps.vdop = _sim_gps_vdop.get();
 
 		} else {
 			// no fix
