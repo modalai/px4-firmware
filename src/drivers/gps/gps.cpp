@@ -192,6 +192,9 @@ private:
 	char				_port[20] {};					///< device / serial port path
 
 	bool				_healthy{false};				///< flag to signal if the GPS is ok
+#ifndef CONSTRAINED_FLASH
+	TeseoStartupState		_teseo_startup{};			///< persists across receiver reconnects
+#endif
 	bool				_cfg_wiped{false};				///< flag to signal if the config was already wiped
 	bool				_mode_auto;					///< if true, auto-detect which GPS is attached
 
@@ -1073,7 +1076,7 @@ GPS::run()
 			break;
 
 		case gps_driver_mode_t::TESEO:
-			_helper = new GPSDriverTeseo(&GPS::callback, this, &_sensor_gps, _p_report_sat_info, heading_offset);
+			_helper = new GPSDriverTeseo(&GPS::callback, this, &_sensor_gps, _p_report_sat_info, heading_offset, &_teseo_startup);
 			set_device_type(DRV_GPS_DEVTYPE_NMEA);
 			break;
 #endif // CONSTRAINED_FLASH
