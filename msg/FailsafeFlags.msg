@@ -37,6 +37,7 @@ bool home_position_invalid            # No home position available
 
 # Control links
 bool manual_control_signal_lost       # Manual control (RC) signal lost
+bool manual_control_signal_lost_action # Second-stage RC loss action active (false when unsupported)
 bool gcs_connection_lost              # GCS connection lost
 
 # Battery
