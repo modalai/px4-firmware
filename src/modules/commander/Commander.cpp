@@ -667,6 +667,14 @@ transition_result_t Commander::arm(arm_disarm_reason_t calling_reason, bool run_
 		return TRANSITION_NOT_CHANGED;
 	}
 
+	if (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_OFFBOARD) {
+		mavlink_log_critical(&_mavlink_log_pub, "Arming denied: Offboard mode\t");
+		events::send(events::ID("commander_arm_denied_offboard"), {events::Log::Critical, events::LogInternal::Info},
+			     "Arming denied: Offboard mode");
+		tune_negative(true);
+		return TRANSITION_DENIED;
+	}
+
 	if (_vehicle_status.calibration_enabled
 	    || _vehicle_status.rc_calibration_in_progress
 	    || _actuator_armed.in_esc_calibration_mode) {
