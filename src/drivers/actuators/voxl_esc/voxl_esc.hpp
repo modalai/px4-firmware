@@ -36,6 +36,7 @@
 #include <drivers/device/device.h>
 #include <lib/led/led.h>
 #include <lib/mixer_module/mixer_module.hpp>
+#include <lib/rc/turtle_mode.hpp>
 #include <lib/perf/perf_counter.h>
 
 #include <px4_log.h>
@@ -125,12 +126,7 @@ private:
 	static constexpr uint16_t VOXL_ESC_DEFAULT_RPM_MIN = 5000;
 	static constexpr uint16_t VOXL_ESC_DEFAULT_RPM_MAX = 17000;
 
-	static constexpr float    VOXL_ESC_MODE_DISABLED_SETPOINT = -0.1f;
-	static constexpr float    VOXL_ESC_MODE_THRESHOLD = 0.0f;
-
 	static constexpr uint32_t VOXL_ESC_MODE = 0;
-	static constexpr uint32_t VOXL_ESC_MODE_TURTLE_AUX1 = 1;
-	static constexpr uint32_t VOXL_ESC_MODE_TURTLE_AUX2 = 2;
 
 	// minimum firmware version for extended RPM command support
 	static constexpr uint16_t VOXL_ESC_EXT_RPM = 39;
