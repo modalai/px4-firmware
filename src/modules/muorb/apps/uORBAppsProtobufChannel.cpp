@@ -33,6 +33,7 @@
 
 #include "uORBAppsProtobufChannel.hpp"
 #include <string.h>
+#include <unistd.h>
 
 #include "fc_sensor.h"
 
@@ -254,8 +255,8 @@ void uORB::AppsProtobufChannel::keepalive_task()
 			hrt_abstime elapsed_time = hrt_elapsed_time(&_last_keepalive);
 
 			if (elapsed_time > 1000000) {
-				PX4_ERR("Keep alive timeout from DSP: %lu ms", elapsed_time);
-				_last_keepalive = hrt_absolute_time();
+				PX4_ERR("DSP keepalive timeout; exiting PX4");
+				_exit(1);
 			}
 		}
 	}
