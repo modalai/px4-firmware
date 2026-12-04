@@ -42,6 +42,7 @@
 
 #include "aero.hpp"
 #include "sih.hpp"
+#include <lib/rc/turtle_mode.hpp>
 
 #include <px4_platform_common/getopt.h>
 #include <px4_platform_common/log.h>
@@ -437,6 +438,22 @@ void Sih::publish_esc_status()
 	_esc_status.timestamp = hrt_absolute_time();
 	_esc_status.esc_online_flags = 0;
 	_esc_status.esc_armed_flags = 0;
+
+	// Optional turtle mode reporting (SIH_TURTLE_MODE): like an ESC driver with turtle mode, the request is
+	// only evaluated while disarmed and the state is reported on every motor for as long as it is selected.
+	if (_sih_turtle_mode.get() == turtle_mode::MODE_DISABLED) {
+		_turtle_mode_en = false;
+
+	} else if (_manual_control_setpoint_sub.updated()) {
+		manual_control_setpoint_s manual_control_setpoint{};
+		_manual_control_setpoint_sub.copy(&manual_control_setpoint);
+		actuator_armed_s actuator_armed{};
+
+		if (!(_actuator_armed_sub.copy(&actuator_armed) && actuator_armed.armed)) {
+			_turtle_mode_en = turtle_mode::requested(manual_control_setpoint, _sih_turtle_mode.get(), _sih_turtle_btn.get());
+		}
+	}
+
 	int motor_idx = 0;
 	bool any_motor_running = false;
 	float max_rpm = 10000.f;
@@ -458,6 +475,7 @@ void Sih::publish_esc_status()
 		_esc_status.esc[motor_idx].timestamp = hrt_absolute_time();
 		_esc_status.esc[motor_idx].actuator_function = esc_report_s::ACTUATOR_FUNCTION_MOTOR1 + motor_idx;
 		_esc_status.esc[motor_idx].esc_temperature = 50.f;
+		_esc_status.esc[motor_idx].esc_state = _turtle_mode_en ? esc_report_s::ESC_STATE_TURTLE_MODE : 0;
 		_esc_status.esc[motor_idx].esc_rpm = (int32_t)roundf(Thruster::throttle_to_rpm(_u[i], max_rpm));
 		_esc_status.esc_online_flags |= 1u << motor_idx;
 

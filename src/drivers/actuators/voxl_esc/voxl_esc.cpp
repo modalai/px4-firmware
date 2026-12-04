@@ -1517,26 +1517,8 @@ void VoxlEsc::Run()
 
 			if (!_outputs_on) {
 
-				bool activate = false;
-
-				if (_manual_control_setpoint.data_source >= manual_control_setpoint_s::SOURCE_MAVLINK_0
-				    && _parameters.turtle_button_on >= 0) {
-					// MAVLink source: use buttons field directly
-					activate = (_manual_control_setpoint.buttons & (1 << _parameters.turtle_button_on)) != 0;
-
-				} else if (_manual_control_setpoint.data_source == manual_control_setpoint_s::SOURCE_RC) {
-					// RC source: use aux channel as before
-					float setpoint = VOXL_ESC_MODE_DISABLED_SETPOINT;
-
-					if (_parameters.mode == VOXL_ESC_MODE_TURTLE_AUX1) {
-						setpoint = _manual_control_setpoint.aux1;
-
-					} else if (_parameters.mode == VOXL_ESC_MODE_TURTLE_AUX2) {
-						setpoint = _manual_control_setpoint.aux2;
-					}
-
-					activate = (setpoint > VOXL_ESC_MODE_THRESHOLD);
-				}
+				const bool activate = turtle_mode::requested(_manual_control_setpoint, _parameters.mode,
+						      _parameters.turtle_button_on);
 
 				_turtle_mode_en = activate;
 			}
