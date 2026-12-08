@@ -99,6 +99,15 @@ publications:
     type: px4_msgs::msg::SensorGps
     rate_limit: 50.
 
+  # Selected baro and mag for apps-side estimators (independent of EKF2 outputs).
+  - topic: /fmu/out/vehicle_air_data
+    type: px4_msgs::msg::VehicleAirData
+    rate_limit: 50.
+
+  - topic: /fmu/out/vehicle_magnetometer
+    type: px4_msgs::msg::VehicleMagnetometer
+    rate_limit: 50.
+
   - topic: /fmu/out/vehicle_local_position
     type: px4_msgs::msg::VehicleLocalPosition
     rate_limit: 50.
