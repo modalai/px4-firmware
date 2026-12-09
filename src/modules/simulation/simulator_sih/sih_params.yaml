@@ -333,6 +333,32 @@ parameters:
         0: Disabled
         1: Enabled
       default: 0
+    SIH_TURTLE_MODE:
+      description:
+        short: Report turtle mode in the ESC status
+        long: |-
+          Selects the auxiliary channel of the manual control setpoint that requests turtle (crash flip)
+          mode. While requested, and the vehicle is disarmed, the simulated ESC status reports
+          ESC_STATE_TURTLE_MODE for every motor, as an ESC driver with turtle mode does.
+          Only the reported ESC state is simulated, the motors are not mixed for a crash flip.
+          Keep at 0 for the unchanged ESC status.
+      type: enum
+      values:
+        0: Disabled
+        1: Turtle mode requested by AUX1
+        2: Turtle mode requested by AUX2
+      default: 0
+    SIH_TURTLE_BTN:
+      description:
+        short: Turtle mode MAVLink button
+        long: |-
+          Index of the MAVLink MANUAL_CONTROL button that requests turtle mode when the manual control
+          source is MAVLink. Only used when SIH_TURTLE_MODE is not Disabled.
+          Set to -1 to not request turtle mode from MAVLink buttons.
+      type: int32
+      default: -1
+      min: -1
+      max: 15
     SIH_F_T_MAX:
       description:
         short: Forward thruster max thrust (N)

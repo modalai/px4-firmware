@@ -77,6 +77,8 @@
 #include <uORB/topics/debug_array.h>
 #include <uORB/topics/distance_sensor.h>
 #include <uORB/topics/esc_status.h>
+#include <uORB/topics/actuator_armed.h>
+#include <uORB/topics/manual_control_setpoint.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/vehicle_angular_velocity.h>
 #include <uORB/topics/vehicle_attitude.h>
@@ -143,6 +145,8 @@ private:
 
 	uORB::SubscriptionInterval _parameter_update_sub{ORB_ID(parameter_update), 1_s};
 	uORB::Subscription _actuator_out_sub{ORB_ID(actuator_outputs_sim)};
+	uORB::Subscription _actuator_armed_sub{ORB_ID(actuator_armed)};
+	uORB::Subscription _manual_control_setpoint_sub{ORB_ID(manual_control_setpoint)};
 
 	// hard constants
 	static constexpr uint16_t NUM_ACTUATORS_MAX = 9;
@@ -336,9 +340,12 @@ private:
 	float _distance_snsr_min, _distance_snsr_max, _distance_snsr_override;
 
 	esc_status_s _esc_status{};
+	bool _turtle_mode_en{false};
 
 	// parameters defined in sih_params.c
 	DEFINE_PARAMETERS(
+		(ParamInt<px4::params::SIH_TURTLE_MODE>) _sih_turtle_mode,
+		(ParamInt<px4::params::SIH_TURTLE_BTN>) _sih_turtle_btn,
 		(ParamInt<px4::params::IMU_GYRO_RATEMAX>) _imu_gyro_ratemax,
 		(ParamInt<px4::params::IMU_INTEG_RATE>) _imu_integration_rate,
 		(ParamFloat<px4::params::SIH_MASS>) _sih_mass,
