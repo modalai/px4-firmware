@@ -34,6 +34,7 @@
 #pragma once
 
 #include "data_validator/DataValidatorGroup.hpp"
+#include "RpmPressureCompensation.hpp"
 
 #include <lib/sensor_calibration/Barometer.hpp>
 #include <lib/mathlib/math/filter/AlphaFilter.hpp>
@@ -57,6 +58,7 @@
 #include <uORB/topics/vehicle_air_data.h>
 #include <uORB/topics/estimator_status_flags.h>
 #include <uORB/topics/sensor_gps.h>
+#include <uORB/topics/vehicle_status.h>
 
 using namespace time_literals;
 
@@ -95,6 +97,11 @@ private:
 	uORB::Publication<sensors_status_s> _sensors_status_baro_pub{ORB_ID(sensors_status_baro)};
 
 	uORB::Publication<vehicle_air_data_s> _vehicle_air_data_pub{ORB_ID(vehicle_air_data)};
+	uORB::Subscription _esc_status_sub{ORB_ID(esc_status)};
+	esc_status_s _esc_status{};
+	uORB::Subscription _vehicle_status_sub{ORB_ID(vehicle_status)};
+	vehicle_status_s _vehicle_status{};
+	RpmPressureCompensation _rpm_compensation{};
 
 	uORB::SubscriptionInterval _parameter_update_sub{ORB_ID(parameter_update), 1_s};
 
@@ -148,7 +155,8 @@ private:
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::SENS_BARO_QNH>) _param_sens_baro_qnh,
 		(ParamFloat<px4::params::SENS_BARO_RATE>) _param_sens_baro_rate,
-		(ParamBool<px4::params::SENS_BAR_AUTOCAL>) _param_sens_baro_autocal
+		(ParamBool<px4::params::SENS_BAR_AUTOCAL>) _param_sens_baro_autocal,
+		(ParamFloat<px4::params::SENS_BRPM_GAIN>) _param_sens_brpm_gain
 	)
 };
 }; // namespace sensors
