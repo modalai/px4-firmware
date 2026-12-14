@@ -312,8 +312,10 @@ orb_advert_t uORB::Manager::orb_advertise_multi(const struct orb_metadata *meta,
 
 	// Advertise to the remote side, but only if it is a local topic. Otherwise
 	// we will generate an advertisement loop.
-	if (_remote_topics.find(meta->o_name) == false) {
-		uORB::DeviceNode::topic_advertised(meta);
+	DeviceNode *node = static_cast<DeviceNode *>(advertiser);
+
+	if (!node->is_remote_advertised()) {
+		node->topic_advertised();
 	}
 
 #endif /* CONFIG_ORB_COMMUNICATOR */
@@ -588,128 +590,63 @@ uORBCommunicator::IChannel *uORB::Manager::get_uorb_communicator()
 
 int16_t uORB::Manager::process_remote_topic(const char *topic_name)
 {
-	PX4_DEBUG("entering process_remote_topic: name: %s", topic_name);
+	uint8_t instance = 0;
+	const orb_metadata *meta = Utils::communicator_parse_topic(topic_name, instance);
+	DeviceMaster *device_master = get_device_master();
 
-	// First make sure this is a valid topic
-	const struct orb_metadata *const *topic_list = orb_get_topics();
-	orb_id_t topic_ptr = nullptr;
-
-	for (size_t i = 0; i < orb_topics_count(); i++) {
-		if (strcmp(topic_list[i]->o_name, topic_name) == 0) {
-			topic_ptr = topic_list[i];
-			break;
-		}
+	if (meta == nullptr || device_master == nullptr) {
+		return PX4_ERROR;
 	}
 
-	if (! topic_ptr) {
-		PX4_ERR("process_remote_topic meta not found for %s\n", topic_name);
-		return -1;
-	}
-
-	// Look to see if we already have a node for this topic
-	char nodepath[orb_maxpath];
-	int ret = uORB::Utils::node_mkpath(nodepath, topic_name);
-
-	if (ret == OK) {
-		DeviceMaster *device_master = get_device_master();
-
-		if (device_master) {
-			uORB::DeviceNode *node = device_master->getDeviceNode(nodepath);
-
-			if (node) {
-				PX4_DEBUG("Marking DeviceNode(%s) as advertised in process_remote_topic", topic_name);
-				node->mark_as_advertised();
-				_remote_topics.insert(topic_name);
-				return 0;
-			}
-		}
-	}
-
-	// We didn't find a node so we need to create it via an advertisement
-	PX4_DEBUG("Advertising remote topic %s", topic_name);
-	_remote_topics.insert(topic_name);
-	orb_advertise(topic_ptr, nullptr);
-
-	return 0;
+	return device_master->advertise_remote(meta, instance);
 }
 
 int16_t uORB::Manager::process_add_subscription(const char *messageName)
 {
-	PX4_DEBUG("entering Manager_process_add_subscription: name: %s", messageName);
-
-	int16_t rc = 0;
-	char nodepath[orb_maxpath];
-	int ret = uORB::Utils::node_mkpath(nodepath, messageName);
+	uint8_t instance = 0;
+	const orb_metadata *meta = Utils::communicator_parse_topic(messageName, instance);
 	DeviceMaster *device_master = get_device_master();
 
-	if (ret == OK && device_master) {
-		uORB::DeviceNode *node = device_master->getDeviceNode(nodepath);
-
-		if (node == nullptr) {
-			PX4_DEBUG("DeviceNode(%s) not created yet", messageName);
-
-		} else {
-			// node is present. But don't send any data to it if it
-			// is a node advertised by the remote side
-			if (_remote_topics.find(messageName) == false) {
-				node->process_add_subscription();
-			}
-		}
-
-	} else {
-		rc = -1;
+	if (meta == nullptr || device_master == nullptr) {
+		return PX4_ERROR;
 	}
 
-	return rc;
+	DeviceNode *node = device_master->getDeviceNode(meta, instance);
+
+	// A subscription may precede its publisher. Do not echo a remote node's cached data.
+	if (node != nullptr && !node->is_remote_advertised()) {
+		return node->process_add_subscription();
+	}
+
+	return PX4_OK;
 }
 
 int16_t uORB::Manager::process_remove_subscription(const char *messageName)
 {
-	int16_t rc = -1;
-	char nodepath[orb_maxpath];
-	int ret = uORB::Utils::node_mkpath(nodepath, messageName);
+	uint8_t instance = 0;
+	const orb_metadata *meta = Utils::communicator_parse_topic(messageName, instance);
 	DeviceMaster *device_master = get_device_master();
 
-	if (ret == OK && device_master) {
-		uORB::DeviceNode *node = device_master->getDeviceNode(nodepath);
-
-		// get the node name.
-		if (node == nullptr) {
-			PX4_DEBUG("[posix-uORB::Manager::process_remove_subscription(%d)]Error No existing subscriber found for message: [%s]",
-				  __LINE__, messageName);
-
-		} else {
-			// node is present.
-			node->process_remove_subscription();
-			rc = 0;
-		}
+	if (meta == nullptr || device_master == nullptr) {
+		return PX4_ERROR;
 	}
 
-	return rc;
+	DeviceNode *node = device_master->getDeviceNode(meta, instance);
+	return node ? node->process_remove_subscription() : PX4_ERROR;
 }
 
 int16_t uORB::Manager::process_received_message(const char *messageName, int32_t length, uint8_t *data)
 {
-	int16_t rc = -1;
-	char nodepath[orb_maxpath];
-	int ret = uORB::Utils::node_mkpath(nodepath, messageName);
+	uint8_t instance = 0;
+	const orb_metadata *meta = Utils::communicator_parse_topic(messageName, instance);
 	DeviceMaster *device_master = get_device_master();
 
-	if (ret == OK && device_master) {
-		uORB::DeviceNode *node = device_master->getDeviceNode(nodepath);
-
-		// get the node name.
-		if (node == nullptr) {
-			PX4_DEBUG("No existing subscriber found for message: [%s] nodepath:[%s]", messageName, nodepath);
-
-		} else {
-			// node is present.
-			node->process_received_message(length, data);
-			rc = 0;
-		}
+	if (meta == nullptr || device_master == nullptr) {
+		return PX4_ERROR;
 	}
 
-	return rc;
+	DeviceNode *node = device_master->getDeviceNode(meta, instance);
+	return node ? node->process_received_message(length, data) : PX4_ERROR;
 }
 
 #endif /* CONFIG_ORB_COMMUNICATOR */

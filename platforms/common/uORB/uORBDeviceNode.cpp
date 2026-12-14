@@ -284,7 +284,10 @@ uORB::DeviceNode::publish(const orb_metadata *meta, orb_advert_t handle, const v
 	uORBCommunicator::IChannel *ch = uORB::Manager::get_instance()->get_uorb_communicator();
 
 	if (ch != nullptr) {
-		if (ch->send_message(meta->o_name, meta->o_size, (uint8_t *)data) != 0) {
+		char topic[orb_maxpath];
+
+		if (Utils::communicator_topic(topic, meta, devnode->get_instance()) != PX4_OK
+		    || ch->send_message(topic, meta->o_size, (uint8_t *)data) != 0) {
 			PX4_ERR("Error Sending [%s] topic data over comm_channel", meta->o_name);
 			return PX4_ERROR;
 		}
@@ -314,12 +317,14 @@ int uORB::DeviceNode::unadvertise(orb_advert_t handle)
 }
 
 #ifdef CONFIG_ORB_COMMUNICATOR
-int16_t uORB::DeviceNode::topic_advertised(const orb_metadata *meta)
+int16_t uORB::DeviceNode::topic_advertised()
 {
 	uORBCommunicator::IChannel *ch = uORB::Manager::get_instance()->get_uorb_communicator();
 
-	if (ch != nullptr && meta != nullptr) {
-		return ch->topic_advertised(meta->o_name);
+	char topic[orb_maxpath];
+
+	if (ch != nullptr && Utils::communicator_topic(topic, _meta, get_instance()) == PX4_OK) {
+		return ch->topic_advertised(topic);
 	}
 
 	return -1;
@@ -370,9 +375,18 @@ void uORB::DeviceNode::add_internal_subscriber()
 #ifdef CONFIG_ORB_COMMUNICATOR
 	uORBCommunicator::IChannel *ch = uORB::Manager::get_instance()->get_uorb_communicator();
 
-	if (ch != nullptr && _subscriber_count > 0) {
+	if (ch != nullptr && _subscriber_count > 0 && !_remote_subscription_requested) {
+		_remote_subscription_requested = true;
 		unlock(); //make sure we cannot deadlock if add_subscription calls back into DeviceNode
-		ch->add_subscription(_meta->o_name, 1);
+		char topic[orb_maxpath];
+
+		if (Utils::communicator_topic(topic, _meta, get_instance()) != PX4_OK
+		    || ch->add_subscription(topic, 1) != PX4_OK) {
+			// Allow a later subscriber to retry, including after communicator startup.
+			lock();
+			_remote_subscription_requested = false;
+			unlock();
+		}
 
 	} else
 #endif /* CONFIG_ORB_COMMUNICATOR */
@@ -390,9 +404,14 @@ void uORB::DeviceNode::remove_internal_subscriber()
 #ifdef CONFIG_ORB_COMMUNICATOR
 	uORBCommunicator::IChannel *ch = uORB::Manager::get_instance()->get_uorb_communicator();
 
-	if (ch != nullptr && _subscriber_count == 0) {
+	if (ch != nullptr && _subscriber_count == 0 && _remote_subscription_requested) {
+		_remote_subscription_requested = false;
 		unlock(); //make sure we cannot deadlock if remove_subscription calls back into DeviceNode
-		ch->remove_subscription(_meta->o_name);
+		char topic[orb_maxpath];
+
+		if (Utils::communicator_topic(topic, _meta, get_instance()) == PX4_OK) {
+			ch->remove_subscription(topic);
+		}
 
 	} else
 #endif /* CONFIG_ORB_COMMUNICATOR */
@@ -436,7 +455,11 @@ int16_t uORB::DeviceNode::process_add_subscription()
 	ATOMIC_LEAVE;
 
 	if (have_data) {
-		ch->send_message(_meta->o_name, _meta->o_size, buffer);
+		char topic[orb_maxpath];
+
+		if (Utils::communicator_topic(topic, _meta, get_instance()) == PX4_OK) {
+			ch->send_message(topic, _meta->o_size, buffer);
+		}
 	}
 
 	free(buffer);
@@ -453,7 +476,7 @@ int16_t uORB::DeviceNode::process_received_message(int32_t length, uint8_t *data
 {
 	int16_t ret = -1;
 
-	if (length != (int32_t)(_meta->o_size)) {
+	if (data == nullptr || length != (int32_t)(_meta->o_size)) {
 		PX4_ERR("Received '%s' with DataLength[%d] != ExpectedLen[%d]", _meta->o_name, (int)length, (int)_meta->o_size);
 		return PX4_ERROR;
 	}

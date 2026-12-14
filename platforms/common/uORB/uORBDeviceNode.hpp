@@ -125,14 +125,19 @@ public:
 
 #ifdef CONFIG_ORB_COMMUNICATOR
 	/**
-	 * processes a request for topic advertisement from remote
-	 * @param meta
-	 *   The uORB metadata (usually from the ORB_ID() macro) for the topic.
+	 * Notify the remote side of this local topic instance.
 	 * @return
 	 *   0 = success
 	 *   otherwise failure.
 	 */
-	static int16_t topic_advertised(const orb_metadata *meta);
+	int16_t topic_advertised();
+
+	bool is_remote_advertised() const { return _remote_advertised.load(); }
+	void mark_as_remote_advertised()
+	{
+		_remote_advertised.store(true);
+		mark_as_advertised();
+	}
 
 	/**
 	 * processes a request for add subscription from remote
@@ -293,6 +298,11 @@ private:
 
 	const uint8_t _instance; /**< orb multi instance identifier */
 	px4::atomic_bool _advertised{false};  /**< set on advertise, cleared on unadvertise; subscribers only read while set */
+
+#ifdef CONFIG_ORB_COMMUNICATOR
+	px4::atomic_bool _remote_advertised{false}; /**< remote ownership is per topic instance */
+	bool _remote_subscription_requested{false}; /**< guarded by the node lock */
+#endif
 
 	int8_t _subscriber_count{0};
 

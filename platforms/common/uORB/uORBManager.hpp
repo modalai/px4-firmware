@@ -43,7 +43,6 @@
 #include <px4_platform_common/px4_config.h>
 
 #ifdef CONFIG_ORB_COMMUNICATOR
-#include "ORBSet.hpp"
 #include "uORBCommunicator.hpp"
 #endif /* CONFIG_ORB_COMMUNICATOR */
 
@@ -501,9 +500,6 @@ private: // data members
 	// the communicator channel instance.
 	uORBCommunicator::IChannel *_comm_channel{nullptr};
 	static pthread_mutex_t _communicator_mutex;
-
-	// Track the advertisements we get from the remote side
-	ORBSet _remote_topics;
 #endif /* CONFIG_ORB_COMMUNICATOR */
 
 	DeviceMaster *_device_master{nullptr};

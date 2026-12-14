@@ -164,6 +164,47 @@ int uORB::DeviceMaster::advertise(const struct orb_metadata *meta, bool is_adver
 	return ret;
 }
 
+#ifdef CONFIG_ORB_COMMUNICATOR
+int uORB::DeviceMaster::advertise_remote(const struct orb_metadata *meta, uint8_t instance)
+{
+	if (meta == nullptr || instance >= ORB_MULTI_MAX_INSTANCES) {
+		return -EINVAL;
+	}
+
+	int requested_instance = instance;
+	char nodepath[orb_maxpath];
+	const int ret = Utils::node_mkpath(nodepath, meta, &requested_instance);
+
+	if (ret != PX4_OK) {
+		return ret;
+	}
+
+	SmartLock smart_lock(_lock);
+	DeviceNode *node = getDeviceNodeLocked(meta, instance);
+
+	if (node == nullptr) {
+		node = new DeviceNode(meta, instance, nodepath);
+
+		if (node == nullptr) {
+			return -ENOMEM;
+		}
+
+		const int init_ret = node->init();
+
+		if (init_ret != PX4_OK) {
+			delete node;
+			return init_ret;
+		}
+
+		_node_list.add(node);
+		_node_exists[instance].set((orb_id_size_t)node->id(), true);
+	}
+
+	node->mark_as_remote_advertised();
+	return PX4_OK;
+}
+#endif // CONFIG_ORB_COMMUNICATOR
+
 void uORB::DeviceMaster::printStatistics()
 {
 	/* Add all nodes to a list while locked, and then print them in unlocked state, to avoid potential

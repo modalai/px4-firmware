@@ -50,6 +50,12 @@ public:
 	 */
 	static int node_mkpath(char *buf, const char *orbMsgName);
 
+	/** Encode a communicator name in an orb_maxpath-sized buffer. Instance zero keeps the legacy bare name. */
+	static int communicator_topic(char *buf, const struct orb_metadata *meta, uint8_t instance);
+
+	/** Decode a bare name (instance zero) or name:instance. Reject unknown topics and noncanonical names. */
+	static const struct orb_metadata *communicator_parse_topic(const char *name, uint8_t &instance);
+
 };
 
 #endif // _uORBUtils_hpp_

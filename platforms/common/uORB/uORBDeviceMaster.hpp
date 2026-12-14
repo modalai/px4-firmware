@@ -67,6 +67,11 @@ public:
 
 	int advertise(const struct orb_metadata *meta, bool is_advertiser, int *instance);
 
+#ifdef CONFIG_ORB_COMMUNICATOR
+	/** Create or reuse exactly the remote instance, without allocating another instance or advertising it back. */
+	int advertise_remote(const struct orb_metadata *meta, uint8_t instance);
+#endif
+
 	/**
 	 * Public interface for getDeviceNodeLocked(). Takes care of synchronization.
 	 * @return node if exists, nullptr otherwise
