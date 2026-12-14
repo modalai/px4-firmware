@@ -28,3 +28,13 @@ parameters:
       category: System
       type: boolean
       default: 1
+    SENS_BRPM_GAIN:
+      description:
+        short: Barometer motor RPM pressure compensation gain
+        long: Pressure correction added to the barometer, scaled by motor RPM.
+          Set to 0 to disable.
+      type: float
+      default: 0.0
+      min: 0.0
+      max: 80.0
+      decimal: 1
