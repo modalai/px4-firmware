@@ -268,8 +268,11 @@ bool uORB::AppsProtobufChannel::Initialize(bool enable_debug)
 				    &SubscribeCallback, &UnsubscribeCallback
 				  };
 
-		if (fc_sensor_initialize(enable_debug, &cb) != 0) {
-			if (enable_debug) { PX4_INFO("Warning: muorb protobuf initalize method failed"); }
+		const int ret = fc_sensor_initialize(enable_debug, &cb);
+
+		if (ret != 0) {
+			PX4_ERR("muorb protobuf initialization failed (%d)", ret);
+			return false;
 
 		} else {
 			PX4_INFO("muorb protobuf initalize method succeeded");

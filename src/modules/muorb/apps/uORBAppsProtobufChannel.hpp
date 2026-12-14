@@ -194,9 +194,9 @@ private:
 	static hrt_abstime                          _last_status_check_time;
 	static hrt_abstime                          _last_keepalive;
 
-	bool                                        _Initialized;
+	bool                                        _Initialized{false};
 	bool                                        _ShutdownRequested{false};
-	uint32_t                                    _MessageCounter;
+	uint32_t                                    _MessageCounter{0};
 
 private:
 	/**
