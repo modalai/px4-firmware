@@ -143,6 +143,10 @@ void VehicleAirData::Run()
 	const hrt_abstime time_now_us = hrt_absolute_time();
 
 	const bool parameter_update = ParametersUpdate();
+	_esc_status_sub.update(&_esc_status);
+	_vehicle_status_sub.update(&_vehicle_status);
+	_rpm_compensation.Update(time_now_us, _esc_status, _param_sens_brpm_gain.get(),
+				 _vehicle_status.arming_state == vehicle_status_s::ARMING_STATE_ARMED);
 
 	estimator_status_flags_s estimator_status_flags;
 	const bool estimator_status_flags_updated = _estimator_status_flags_sub.update(&estimator_status_flags);
@@ -285,7 +289,8 @@ void VehicleAirData::Run()
 					}
 
 					if (publish) {
-						const float pressure_pa = _data_sum[instance] / _data_sum_count[instance];
+						const float pressure_calibrated = _data_sum[instance] / _data_sum_count[instance];
+						const float pressure_pa = pressure_calibrated + _rpm_compensation.applied_pa();
 						const float temperature_baro = _temperature_sum[instance] / _data_sum_count[instance];
 						TemperatureSource temperature_source = _calibration[instance].external() ? TemperatureSource::EXTERNAL_BARO :
 										       TemperatureSource::DEFAULT_TEMP;
