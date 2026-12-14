@@ -1,0 +1,23 @@
+module_name: icm42688p
+parameters:
+- group: Sensors
+  definitions:
+    ICM42688_DT_COMP:
+      description:
+        short: Coefficient for temperature rate of change compensation for ICM42688 IMU AZ axis.
+      type: float
+      default: 0.0
+      min: -1.0
+      max: 1.0
+      decimal: 3
+    ICM42688_AIR_OFF:
+      description:
+        short: ICM42688 accelerometer Z offset from motor airflow cooling
+        long: Offset added to the accelerometer Z axis while motor RPM is above takeoff
+          speed, to correct the thermal shift caused by prop airflow. Set to 0 to disable.
+      type: float
+      default: 0.0
+      min: -0.1
+      max: 0.1
+      unit: m/s^2
+      decimal: 3

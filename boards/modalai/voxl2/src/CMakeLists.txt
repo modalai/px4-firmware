@@ -35,6 +35,10 @@
 # split across processors and may reference parameters from the other side.
 set(DISABLE_PARAMS_MODULE_SCOPING TRUE PARENT_SCOPE)
 
+# Share the custom IMU parameter definition with both processors.
+set_property(GLOBAL APPEND PROPERTY PX4_MODULE_CONFIG_FILES
+	${PX4_BOARD_DIR}/src/drivers/qurt/icm42688p/module.yaml)
+
 set(SRCS
 	board_config.h
 	init.c
@@ -88,6 +92,7 @@ if("${PX4_PLATFORM}" STREQUAL "qurt")
 	)
 
 	# Add custom drivers for SLPI
+	add_subdirectory(${PX4_BOARD_DIR}/src/drivers/qurt/icm42688p icm42688p)
 	add_subdirectory(${PX4_BOARD_DIR}/src/drivers/qurt/rc_controller rc_controller)
 	add_subdirectory(${PX4_BOARD_DIR}/src/drivers/qurt/mavlink_rc_in mavlink_rc_in)
 	add_subdirectory(${PX4_BOARD_DIR}/src/drivers/qurt/spektrum_rc spektrum_rc)

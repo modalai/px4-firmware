@@ -88,13 +88,13 @@ param load
 # IMU (accelerometer / gyroscope)
 if [ "$PLATFORM" == "M0104" ]; then
     /bin/echo "Starting IMU driver with rotation 12"
-    qshell icm42688p start -s -R 12 -C 32768
+    qshell icm42688p start -s -R 12
 elif [ "$PLATFORM" == "M0197" ]; then
     /bin/echo "Starting voxl_bmi270 IMU driver with rotation 26"
     qshell voxl_bmi270 start -s -R 26
 else
     /bin/echo "Starting IMU driver with no rotation"
-    qshell icm42688p start -s -C 32768
+    qshell icm42688p start -s
 fi
 
 # First try to start external barometer on DSP
@@ -148,7 +148,6 @@ if (( EXTERNAL_BAROMETER == 0 )); then
         # Start Invensense ICP 101xx barometer built on to VOXL 2
         qshell icp101xx start -I -b 5
     fi
-    qshell temperature_compensation start
 fi
 
 # DPS368 is stable across temperature and does not require thermal compensation.
@@ -156,6 +155,9 @@ fi
 if (( DPS_BARO_DETECTED == 1 )); then
 	param set TC_B_ENABLE 0
 fi
+
+# Start compensation for sensors on either processor.
+qshell temperature_compensation start
 
 # Auto detect the magnetometer. If devices
 # are not connected it will fail but not cause any harm.
