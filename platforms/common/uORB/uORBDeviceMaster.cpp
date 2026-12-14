@@ -353,6 +353,9 @@ void uORB::DeviceMaster::showTop(char **topic_filter, int num_filters)
 			px4_usleep(2000000); // 2 seconds
 		}
 
+#else
+		// QuRT also needs a sampling interval for the one-shot rate calculation.
+		px4_usleep(2000000);
 #endif
 
 		if (!quit) {
