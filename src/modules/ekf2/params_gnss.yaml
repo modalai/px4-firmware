@@ -2,6 +2,20 @@ module_name: ekf2
 parameters:
 - group: EKF2
   definitions:
+    EKF2_1_GPS_CTRL:
+      description:
+        short: GNSS aiding for fusion configuration 1
+        long: Alternate EKF2_GPS_CTRL used with EKF2_MULTI_CONF 2. The shared
+          EKF2_SENS_EN setting and runtime sensor-enable commands still apply.
+      type: bitmask
+      bit:
+        0: Lon/lat
+        1: Altitude
+        2: 3D velocity
+        3: Dual antenna heading
+      default: 7
+      min: 0
+      max: 15
     EKF2_GPS_CTRL:
       description:
         short: GNSS sensor aiding

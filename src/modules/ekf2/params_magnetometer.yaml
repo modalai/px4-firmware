@@ -2,6 +2,20 @@ module_name: ekf2
 parameters:
 - group: EKF2
   definitions:
+    EKF2_1_MAG_TYPE:
+      description:
+        short: Magnetometer fusion for configuration 1
+        long: Alternate EKF2_MAG_TYPE used with EKF2_MULTI_CONF 2. Uses the same
+          fusion modes as EKF2_MAG_TYPE. The shared EKF2_SENS_EN setting and runtime
+          sensor-enable commands still apply.
+      type: enum
+      values:
+        0: Automatic
+        1: Magnetic heading
+        5: None
+        6: Init
+      default: 0
+      reboot_required: true
     EKF2_MAG_TYPE:
       description:
         short: Type of magnetometer fusion

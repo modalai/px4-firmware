@@ -48,11 +48,12 @@ static px4::atomic<EKF2 *> _objects[EKF2_MAX_INSTANCES] {};
 static px4::atomic<EKF2Selector *> _ekf2_selector {nullptr};
 #endif // CONFIG_EKF2_MULTI_INSTANCE
 
-EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode):
+EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode, uint8_t configuration):
 	ModuleParams(nullptr),
 	ScheduledWorkItem(MODULE_NAME, config),
 	_replay_mode(replay_mode && !multi_mode),
 	_multi_mode(multi_mode),
+	_configuration(multi_mode ? configuration : 0),
 	_instance(multi_mode ? -1 : 0),
 	_attitude_pub(multi_mode ? ORB_ID(estimator_attitude) : ORB_ID(vehicle_attitude)),
 	_local_position_pub(multi_mode ? ORB_ID(estimator_local_position) : ORB_ID(vehicle_local_position)),
@@ -80,7 +81,6 @@ EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode):
 #endif // CONFIG_EKF2_WIND
 	_param_ekf2_noaid_noise(_params->ekf2_noaid_noise),
 #if defined(CONFIG_EKF2_GNSS)
-	_param_ekf2_gps_ctrl(_params->ekf2_gps_ctrl),
 	_param_ekf2_gps_mode(_params->ekf2_gps_mode),
 	_param_ekf2_gps_v_noise(_params->ekf2_gps_v_noise),
 	_param_ekf2_gps_p_noise(_params->ekf2_gps_p_noise),
@@ -134,14 +134,12 @@ EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode):
 	_param_ekf2_hdg_gate(_params->ekf2_hdg_gate),
 	_param_ekf2_mag_gate(_params->ekf2_mag_gate),
 	_param_ekf2_decl_type(_params->ekf2_decl_type),
-	_param_ekf2_mag_type(_params->ekf2_mag_type),
 	_param_ekf2_mag_acclim(_params->ekf2_mag_acclim),
 	_param_ekf2_mag_check(_params->ekf2_mag_check),
 	_param_ekf2_mag_chk_str(_params->ekf2_mag_chk_str),
 	_param_ekf2_mag_chk_inc(_params->ekf2_mag_chk_inc),
 	_param_ekf2_synt_mag_z(_params->ekf2_synt_mag_z),
 #endif // CONFIG_EKF2_MAGNETOMETER
-	_param_ekf2_hgt_ref(_params->ekf2_hgt_ref),
 	_param_ekf2_noaid_tout(_params->ekf2_noaid_tout),
 #if defined(CONFIG_EKF2_TERRAIN) || defined(CONFIG_EKF2_OPTICAL_FLOW) || defined(CONFIG_EKF2_RANGE_FINDER)
 	_param_ekf2_min_rng(_params->ekf2_min_rng),
@@ -174,7 +172,6 @@ EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode):
 #endif // CONFIG_EKF2_RANGING_BEACON
 #if defined(CONFIG_EKF2_EXTERNAL_VISION)
 	_param_ekf2_ev_delay(_params->ekf2_ev_delay),
-	_param_ekf2_ev_ctrl(_params->ekf2_ev_ctrl),
 	_param_ekf2_ev_qmin(_params->ekf2_ev_qmin),
 	_param_ekf2_evp_noise(_params->ekf2_evp_noise),
 	_param_ekf2_evv_noise(_params->ekf2_evv_noise),
@@ -230,6 +227,7 @@ EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode):
 	_param_ekf2_abl_tau(_params->ekf2_abl_tau),
 	_param_ekf2_gyr_b_lim(_params->ekf2_gyr_b_lim)
 {
+	ApplyConfiguration();
 	initFusionControl();
 	AdvertiseTopics();
 }
@@ -246,6 +244,7 @@ void EKF2::AdvertiseTopics()
 	_attitude_pub.advertise();
 	_local_position_pub.advertise();
 	_estimator_event_flags_pub.advertise();
+	_estimator_fc_pub.advertise();
 	_estimator_sensor_bias_pub.advertise();
 	_estimator_status_pub.advertise();
 	_estimator_status_flags_pub.advertise();
@@ -262,7 +261,8 @@ void EKF2::AdvertiseTopics()
 
 #if defined(CONFIG_EKF2_GNSS)
 
-	if (_param_ekf2_gps_ctrl.get()) {
+	// Reserve diagnostic instances even when this configuration disables the source.
+	if (_multi_mode || _params->ekf2_gps_ctrl) {
 		_estimator_gps_status_pub.advertise();
 		_yaw_est_pub.advertise();
 	}
@@ -303,21 +303,21 @@ void EKF2::AdvertiseTopics()
 
 #if defined(CONFIG_EKF2_EXTERNAL_VISION)
 
-		if (_param_ekf2_ev_ctrl.get() & static_cast<int32_t>(EvCtrl::VPOS)) {
+		if (_multi_mode || (_params->ekf2_ev_ctrl & static_cast<int32_t>(EvCtrl::VPOS))) {
 			_estimator_aid_src_ev_hgt_pub.advertise();
 			_estimator_ev_pos_bias_pub.advertise();
 		}
 
-		if (_param_ekf2_ev_ctrl.get() & static_cast<int32_t>(EvCtrl::HPOS)) {
+		if (_multi_mode || (_params->ekf2_ev_ctrl & static_cast<int32_t>(EvCtrl::HPOS))) {
 			_estimator_aid_src_ev_pos_pub.advertise();
 			_estimator_ev_pos_bias_pub.advertise();
 		}
 
-		if (_param_ekf2_ev_ctrl.get() & static_cast<int32_t>(EvCtrl::VEL)) {
+		if (_multi_mode || (_params->ekf2_ev_ctrl & static_cast<int32_t>(EvCtrl::VEL))) {
 			_estimator_aid_src_ev_vel_pub.advertise();
 		}
 
-		if (_param_ekf2_ev_ctrl.get() & static_cast<int32_t>(EvCtrl::YAW)) {
+		if (_multi_mode || (_params->ekf2_ev_ctrl & static_cast<int32_t>(EvCtrl::YAW))) {
 			_estimator_aid_src_ev_yaw_pub.advertise();
 		}
 
@@ -325,23 +325,23 @@ void EKF2::AdvertiseTopics()
 
 #if defined(CONFIG_EKF2_GNSS)
 
-		if (_param_ekf2_gps_ctrl.get()) {
-			if (_param_ekf2_gps_ctrl.get() & static_cast<int32_t>(GnssCtrl::VPOS)) {
+		if (_multi_mode || _params->ekf2_gps_ctrl) {
+			if (_multi_mode || (_params->ekf2_gps_ctrl & static_cast<int32_t>(GnssCtrl::VPOS))) {
 				_estimator_aid_src_gnss_hgt_pub.advertise();
 				_estimator_gnss_hgt_bias_pub.advertise();
 			}
 
-			if (_param_ekf2_gps_ctrl.get() & static_cast<int32_t>(GnssCtrl::HPOS)) {
+			if (_multi_mode || (_params->ekf2_gps_ctrl & static_cast<int32_t>(GnssCtrl::HPOS))) {
 				_estimator_aid_src_gnss_pos_pub.advertise();
 			}
 
-			if (_param_ekf2_gps_ctrl.get() & static_cast<int32_t>(GnssCtrl::VEL)) {
+			if (_multi_mode || (_params->ekf2_gps_ctrl & static_cast<int32_t>(GnssCtrl::VEL))) {
 				_estimator_aid_src_gnss_vel_pub.advertise();
 			}
 
 # if defined(CONFIG_EKF2_GNSS_YAW)
 
-			if (_param_ekf2_gps_ctrl.get() & static_cast<int32_t>(GnssCtrl::YAW)) {
+			if (_multi_mode || (_params->ekf2_gps_ctrl & static_cast<int32_t>(GnssCtrl::YAW))) {
 				_estimator_aid_src_gnss_yaw_pub.advertise();
 			}
 
@@ -360,7 +360,7 @@ void EKF2::AdvertiseTopics()
 
 #if defined(CONFIG_EKF2_MAGNETOMETER)
 
-		if (_param_ekf2_mag_type.get() != MagFuseType::NONE) {
+		if (_multi_mode || _params->ekf2_mag_type != MagFuseType::NONE) {
 			_estimator_aid_src_mag_pub.advertise();
 		}
 
@@ -416,21 +416,22 @@ bool EKF2::multi_init(int imu, int mag)
 
 #endif // CONFIG_EKF2_MAGNETOMETER
 
-	const int status_instance = _estimator_states_pub.get_instance();
+	const int status_instance = _estimator_status_pub.get_instance();
 
 	if ((status_instance >= 0) && changed_instance
 	    && (_attitude_pub.get_instance() == status_instance)
 	    && (_local_position_pub.get_instance() == status_instance)
-	    && (_global_position_pub.get_instance() == status_instance)) {
+	    && (_global_position_pub.get_instance() == status_instance)
+	    && (_odometry_pub.get_instance() == status_instance)
+	    && (_estimator_fc_pub.get_instance() == status_instance)) {
 
 		_instance = status_instance;
-
-		ScheduleNow();
 		return true;
 	}
 
-	PX4_ERR("publication instance problem: %d att: %d lpos: %d gpos: %d", status_instance,
-		_attitude_pub.get_instance(), _local_position_pub.get_instance(), _global_position_pub.get_instance());
+	PX4_ERR("publication instance problem: %d att: %d lpos: %d gpos: %d odom: %d fusion: %d", status_instance,
+		_attitude_pub.get_instance(), _local_position_pub.get_instance(), _global_position_pub.get_instance(),
+		_odometry_pub.get_instance(), _estimator_fc_pub.get_instance());
 
 	return false;
 }
@@ -438,9 +439,20 @@ bool EKF2::multi_init(int imu, int mag)
 
 int EKF2::print_status(bool verbose)
 {
-	PX4_INFO_RAW("ekf2:%d EKF dt: %.4fs, attitude: %d, local position: %d, global position: %d\n",
-		     _instance, (double)_ekf.get_dt_ekf_avg(), _ekf.attitude_valid(),
+	PX4_INFO_RAW("ekf2:%d config:%u EKF dt: %.4fs, attitude: %d, local position: %d, global position: %d\n",
+		     _instance, static_cast<unsigned>(_configuration), (double)_ekf.get_dt_ekf_avg(), _ekf.attitude_valid(),
 		     _ekf.isLocalHorizontalPositionValid(), _ekf.isGlobalHorizontalPositionValid());
+
+	PX4_INFO_RAW("  HGT_REF: %" PRId32 "\n", _params->ekf2_hgt_ref);
+#if defined(CONFIG_EKF2_GNSS)
+	PX4_INFO_RAW("  GPS_CTRL: %" PRId32 "\n", _params->ekf2_gps_ctrl);
+#endif // CONFIG_EKF2_GNSS
+#if defined(CONFIG_EKF2_EXTERNAL_VISION)
+	PX4_INFO_RAW("  EV_CTRL: %" PRId32 "\n", _params->ekf2_ev_ctrl);
+#endif // CONFIG_EKF2_EXTERNAL_VISION
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+	PX4_INFO_RAW("  MAG_TYPE: %" PRId32 "\n", _params->ekf2_mag_type);
+#endif // CONFIG_EKF2_MAGNETOMETER
 
 	perf_print_counter(_ekf_update_perf);
 	perf_print_counter(_msg_missed_imu_perf);
@@ -471,6 +483,7 @@ void EKF2::Run()
 
 		// update parameters from storage
 		updateParams();
+		ApplyConfiguration();
 		initFusionControl();
 
 		VerifyParams();
@@ -900,26 +913,71 @@ void EKF2::Run()
 	ScheduleDelayed(100_ms);
 }
 
+void EKF2::ApplyConfiguration()
+{
+	_params->ekf2_hgt_ref = _param_ekf2_hgt_ref.get();
+#if defined(CONFIG_EKF2_GNSS)
+	_params->ekf2_gps_ctrl = _param_ekf2_gps_ctrl.get();
+#endif
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+	_params->ekf2_mag_type = _param_ekf2_mag_type.get();
+#endif
+#if defined(CONFIG_EKF2_EXTERNAL_VISION)
+	_params->ekf2_ev_ctrl = _param_ekf2_ev_ctrl.get();
+#endif
+
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+
+	if (_configuration == 1) {
+		_params->ekf2_hgt_ref = _param_ekf2_1_hgt_ref.get();
+#if defined(CONFIG_EKF2_GNSS)
+		_params->ekf2_gps_ctrl = _param_ekf2_1_gps_ctrl.get();
+#endif
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+		_params->ekf2_mag_type = _param_ekf2_1_mag_type.get();
+#endif
+#if defined(CONFIG_EKF2_EXTERNAL_VISION)
+		_params->ekf2_ev_ctrl = _param_ekf2_1_ev_ctrl.get();
+#endif
+	}
+
+#endif // CONFIG_EKF2_MULTI_INSTANCE
+}
+
 void EKF2::VerifyParams()
 {
 #if defined(CONFIG_EKF2_MAGNETOMETER)
 
 	// EKF2_MAG_TYPE obsolete options
-	if ((_param_ekf2_mag_type.get() != MagFuseType::AUTO)
-	    && (_param_ekf2_mag_type.get() != MagFuseType::HEADING)
-	    && (_param_ekf2_mag_type.get() != MagFuseType::NONE)
-	    && (_param_ekf2_mag_type.get() != MagFuseType::INIT)
+	if ((_params->ekf2_mag_type != MagFuseType::AUTO)
+	    && (_params->ekf2_mag_type != MagFuseType::HEADING)
+	    && (_params->ekf2_mag_type != MagFuseType::NONE)
+	    && (_params->ekf2_mag_type != MagFuseType::INIT)
 	   ) {
 
-		mavlink_log_critical(&_mavlink_log_pub, "EKF2_MAG_TYPE invalid, resetting to default");
+		mavlink_log_critical(&_mavlink_log_pub, "EKF config %u: invalid mag mode, resetting",
+				     static_cast<unsigned>(_configuration));
 		/* EVENT
-		 * @description <param>EKF2_MAG_TYPE</param> is set to {1:.0}.
+		 * @description The magnetometer mode for fusion configuration {1} is invalid ({2}).
 		 */
-		events::send<float>(events::ID("ekf2_mag_type_invalid"), events::Log::Warning,
-				    "EKF2_MAG_TYPE invalid, resetting to default", _param_ekf2_mag_type.get());
+		events::send<uint8_t, int32_t>(events::ID("ekf2_config_mag_type_invalid"), events::Log::Warning,
+					     "EKF configuration {1}: invalid magnetometer mode {2}, resetting",
+					     _configuration, _params->ekf2_mag_type);
 
-		_param_ekf2_mag_type.set(0);
-		_param_ekf2_mag_type.commit();
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+
+		if (_configuration == 1) {
+			_param_ekf2_1_mag_type.set(0);
+			_param_ekf2_1_mag_type.commit();
+
+		} else
+#endif // CONFIG_EKF2_MULTI_INSTANCE
+		{
+			_param_ekf2_mag_type.set(0);
+			_param_ekf2_mag_type.commit();
+		}
+
+		_params->ekf2_mag_type = 0;
 	}
 
 #endif // CONFIG_EKF2_MAGNETOMETER
@@ -3016,6 +3074,23 @@ int EKF2::custom_command(int argc, char *argv[])
 
 int EKF2::task_spawn(int argc, char *argv[])
 {
+	// Start configures the complete instance set; it must not append to a running set.
+	for (int i = 0; i < EKF2_MAX_INSTANCES; i++) {
+		if (_objects[i].load() != nullptr) {
+			PX4_WARN("already running");
+			return PX4_ERROR;
+		}
+	}
+
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+
+	if (_ekf2_selector.load() != nullptr) {
+		PX4_WARN("selector already running, stop ekf2 before restarting");
+		return PX4_ERROR;
+	}
+
+#endif // CONFIG_EKF2_MULTI_INSTANCE
+
 	bool success = false;
 	bool replay_mode = false;
 
@@ -3027,7 +3102,7 @@ int EKF2::task_spawn(int argc, char *argv[])
 #if defined(CONFIG_EKF2_MULTI_INSTANCE)
 	bool multi_mode = false;
 	int32_t imu_instances = 0;
-	int32_t mag_instances = 0;
+	int32_t mag_instances = 1;
 
 	int32_t sens_imu_mode = 1;
 	param_get(param_find("SENS_IMU_MODE"), &sens_imu_mode);
@@ -3083,39 +3158,57 @@ int EKF2::task_spawn(int argc, char *argv[])
 	}
 
 	if (multi_mode && !replay_mode) {
-		// Start EKF2Selector if it's not already running
-		if (_ekf2_selector.load() == nullptr) {
-			EKF2Selector *inst = new EKF2Selector();
+		const param_t config_param = param_find("EKF2_MULTI_CONF");
+		int32_t config_instances = 1;
+		param_get(config_param, &config_instances);
+		const int32_t config_instances_limited = math::constrain(config_instances, int32_t{1},
+							static_cast<int32_t>(MAX_NUM_CONFIGS));
 
-			if (inst) {
-				_ekf2_selector.store(inst);
+		if (config_instances != config_instances_limited) {
+			PX4_WARN("EKF2_MULTI_CONF limited %" PRId32 " -> %" PRId32, config_instances, config_instances_limited);
+			param_set_no_notification(config_param, &config_instances_limited);
+			config_instances = config_instances_limited;
+		}
 
-			} else {
-				PX4_ERR("Failed to create EKF2 selector");
-				return PX4_ERROR;
-			}
+		EKF2Selector *inst = new EKF2Selector();
+
+		if (inst) {
+			_ekf2_selector.store(inst);
+
+		} else {
+			PX4_ERR("Failed to create EKF2 selector");
+			return PX4_ERROR;
 		}
 
 		const hrt_abstime time_started = hrt_absolute_time();
-		const int multi_instances = math::min(imu_instances * mag_instances, static_cast<int32_t>(EKF2_MAX_INSTANCES));
+		const int requested_instances = imu_instances * mag_instances * config_instances;
+		const int multi_instances = math::min(requested_instances, static_cast<int>(EKF2_MAX_INSTANCES));
+
+		if (multi_instances < requested_instances) {
+			PX4_WARN("limiting EKF instances %d -> %d", requested_instances, multi_instances);
+		}
+
 		int multi_instances_allocated = 0;
 
 		// allocate EKF2 instances until all found or arming
 		uORB::SubscriptionData<vehicle_status_s> vehicle_status_sub{ORB_ID(vehicle_status)};
 
-		bool ekf2_instance_created[MAX_NUM_IMUS][MAX_NUM_MAGS] {}; // IMUs * mags
+		bool ekf2_instance_created[MAX_NUM_IMUS][MAX_NUM_MAGS][MAX_NUM_CONFIGS] {};
+		bool allocation_failed = false;
 
-		while ((multi_instances_allocated < multi_instances)
+		while (!allocation_failed && (multi_instances_allocated < multi_instances)
 		       && (vehicle_status_sub.get().arming_state != vehicle_status_s::ARMING_STATE_ARMED)
 		       && ((hrt_elapsed_time(&time_started) < 30_s)
 			   || (vehicle_status_sub.get().hil_state == vehicle_status_s::HIL_STATE_ON))) {
 
 			vehicle_status_sub.update();
 
-			for (size_t mag = 0; mag < static_cast<size_t>(mag_instances); mag++) {
+			for (size_t mag = 0; mag < static_cast<size_t>(mag_instances)
+			     && multi_instances_allocated < multi_instances && !allocation_failed; mag++) {
 				uORB::SubscriptionData<vehicle_magnetometer_s> vehicle_mag_sub{ORB_ID(vehicle_magnetometer), static_cast<uint8_t>(mag)};
 
-				for (size_t imu = 0; imu < static_cast<size_t>(imu_instances); imu++) {
+				for (size_t imu = 0; imu < static_cast<size_t>(imu_instances)
+				     && multi_instances_allocated < multi_instances && !allocation_failed; imu++) {
 
 					uORB::SubscriptionData<vehicle_imu_s> vehicle_imu_sub{ORB_ID(vehicle_imu), static_cast<uint8_t>(imu)};
 					vehicle_mag_sub.update();
@@ -3123,35 +3216,39 @@ int EKF2::task_spawn(int argc, char *argv[])
 					// Mag & IMU data must be valid, first mag can be ignored initially
 					if ((vehicle_mag_sub.advertised() || mag == 0) && (vehicle_imu_sub.advertised())) {
 
-						if (!ekf2_instance_created[imu][mag]) {
-							EKF2 *ekf2_inst = new EKF2(true, px4::ins_instance_to_wq(imu), false);
+						for (uint8_t conf = 0; conf < config_instances && multi_instances_allocated < multi_instances; ++conf) {
+							if (ekf2_instance_created[imu][mag][conf]) {
+								continue;
+							}
 
-							if (ekf2_inst && ekf2_inst->multi_init(imu, mag)) {
-								int actual_instance = ekf2_inst->instance(); // match uORB instance numbering
+							EKF2 *ekf2_inst = new EKF2(true, px4::ins_instance_to_wq(imu), false, conf);
 
-								if ((actual_instance >= 0) && (_objects[actual_instance].load() == nullptr)) {
-									_objects[actual_instance].store(ekf2_inst);
-									success = true;
-									multi_instances_allocated++;
-									ekf2_instance_created[imu][mag] = true;
-
-									PX4_DEBUG("starting instance %d, IMU:%" PRIu8 " (%" PRIu32 "), MAG:%" PRIu8 " (%" PRIu32 ")", actual_instance,
-										  imu, vehicle_imu_sub.get().accel_device_id,
-										  mag, vehicle_mag_sub.get().device_id);
-
-									_ekf2_selector.load()->ScheduleNow();
-
-								} else {
-									PX4_ERR("instance numbering problem instance: %d", actual_instance);
-									delete ekf2_inst;
-									break;
-								}
-
-							} else {
-								PX4_ERR("alloc and init failed imu: %" PRIu8 " mag:%" PRIu8, static_cast<uint8_t>(imu), static_cast<uint8_t>(mag));
-								px4_usleep(100000);
+							if (ekf2_inst == nullptr || !ekf2_inst->multi_init(imu, mag)) {
+								PX4_ERR("alloc and init failed imu:%u mag:%u config:%u", static_cast<unsigned>(imu),
+									static_cast<unsigned>(mag), static_cast<unsigned>(conf));
+								delete ekf2_inst;
+								allocation_failed = true;
 								break;
 							}
+
+							const int actual_instance = ekf2_inst->instance();
+
+							if (actual_instance < 0 || actual_instance >= EKF2_MAX_INSTANCES
+							    || _objects[actual_instance].load() != nullptr) {
+								PX4_ERR("instance numbering problem: %d", actual_instance);
+								delete ekf2_inst;
+								allocation_failed = true;
+								break;
+							}
+
+							_objects[actual_instance].store(ekf2_inst);
+							ekf2_inst->ScheduleNow();
+							success = true;
+							multi_instances_allocated++;
+							ekf2_instance_created[imu][mag][conf] = true;
+							PX4_INFO("instance %d: IMU %u, MAG %u, config %u", actual_instance,
+								 static_cast<unsigned>(imu), static_cast<unsigned>(mag), static_cast<unsigned>(conf));
+							_ekf2_selector.load()->ScheduleNow();
 						}
 
 					} else {
@@ -3161,9 +3258,19 @@ int EKF2::task_spawn(int argc, char *argv[])
 				}
 			}
 
-			if (multi_instances_allocated < multi_instances) {
+			if (!allocation_failed && multi_instances_allocated < multi_instances) {
 				px4_usleep(10000);
 			}
+		}
+
+		if (multi_instances_allocated < multi_instances) {
+			PX4_WARN("started %d of %d EKF instances", multi_instances_allocated, multi_instances);
+		}
+
+		if (!success) {
+			_ekf2_selector.load()->Stop();
+			delete _ekf2_selector.load();
+			_ekf2_selector.store(nullptr);
 		}
 
 	} else

@@ -2,6 +2,20 @@ module_name: ekf2
 parameters:
 - group: EKF2
   definitions:
+    EKF2_1_HGT_REF:
+      description:
+        short: Height reference for fusion configuration 1
+        long: Alternate EKF2_HGT_REF used with EKF2_MULTI_CONF 2. The height estimate
+          converges toward this source when multiple height sources are enabled.
+          Configure the corresponding aiding source for this configuration.
+      type: enum
+      values:
+        0: Barometric pressure
+        1: GPS
+        2: Range sensor
+        3: Vision
+      default: 1
+      reboot_required: true
     EKF2_EN:
       description:
         short: EKF2 enable

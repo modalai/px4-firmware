@@ -2,6 +2,19 @@ module_name: ekf2
 parameters:
 - group: EKF2
   definitions:
+    EKF2_MULTI_CONF:
+      description:
+        short: Multi-EKF fusion configurations
+        long: Number of fusion configurations for each IMU and magnetometer combination.
+          Requires SENS_IMU_MODE 0. Configuration 0 uses the normal EKF2 parameters;
+          configuration 1 uses EKF2_1_GPS_CTRL, EKF2_1_EV_CTRL, EKF2_1_HGT_REF and
+          EKF2_1_MAG_TYPE. Other settings and input topics are shared. The total
+          number of estimators is limited by the platform's multi-EKF capacity.
+      type: int32
+      default: 1
+      reboot_required: true
+      min: 1
+      max: 2
     EKF2_MULTI_IMU:
       description:
         short: Multi-EKF IMUs

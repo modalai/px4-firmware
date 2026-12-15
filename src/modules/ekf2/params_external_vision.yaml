@@ -2,6 +2,21 @@ module_name: ekf2
 parameters:
 - group: EKF2
   definitions:
+    EKF2_1_EV_CTRL:
+      description:
+        short: External vision aiding for fusion configuration 1
+        long: Alternate EKF2_EV_CTRL used with EKF2_MULTI_CONF 2. Both configurations
+          use the same external vision input topic. The shared EKF2_SENS_EN setting
+          and runtime sensor-enable commands still apply.
+      type: bitmask
+      bit:
+        0: Horizontal position
+        1: Vertical position
+        2: 3D velocity
+        3: Yaw
+      default: 0
+      min: 0
+      max: 15
     EKF2_EV_CTRL:
       description:
         short: External vision (EV) sensor aiding
