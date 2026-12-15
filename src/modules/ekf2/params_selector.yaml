@@ -2,6 +2,38 @@ module_name: ekf2
 parameters:
 - group: EKF2
   definitions:
+    EKF2_SEL_RC_MAP:
+      description:
+        short: Manual EKF selection AUX mapping
+        long: Selects the RC_MAP_AUXn mapping used to choose an estimator instance.
+          An AUX value above 0.5 selects EKF2_SEL_RC_INST; other values select instance 0.
+          While enabled, manual selection overrides automatic switching, including
+          failover from unhealthy or timed-out estimators. RC validity, source and
+          freshness are not checked. Set to 0 to restore automatic selection.
+      type: enum
+      values:
+        0: Disabled
+        1: Aux1
+        2: Aux2
+        3: Aux3
+        4: Aux4
+        5: Aux5
+        6: Aux6
+      default: 0
+      min: 0
+      max: 6
+    EKF2_SEL_RC_INST:
+      description:
+        short: Manual EKF selection high-switch instance
+        long: Estimator instance requested when the AUX channel selected by
+          EKF2_SEL_RC_MAP is above 0.5. The other switch position selects instance 0.
+          This is an estimator instance number, not a fusion configuration number.
+          Estimator health is not checked. If the requested instance is unavailable,
+          the current selection is retained and automatic switching remains bypassed.
+      type: int32
+      default: 0
+      min: 0
+      max: 8
     EKF2_SEL_ERR_RED:
       description:
         short: Selector error reduce threshold

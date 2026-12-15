@@ -33,6 +33,9 @@
 
 #include "EKF2Selector.hpp"
 
+#include <systemlib/mavlink_log.h>
+#include <string.h>
+
 using namespace time_literals;
 using matrix::Quatf;
 using matrix::Vector2f;
@@ -104,6 +107,7 @@ void EKF2Selector::PrintInstanceChange(const uint8_t old_instance, uint8_t new_i
 		}
 
 		PX4_WARN("primary EKF changed %" PRIu8 "%s -> %" PRIu8 "%s", old_instance, old_reason, new_instance, new_reason);
+		mavlink_log_info(&_mavlink_log_pub, "#Primary EKF changed %" PRIu8 " -> %" PRIu8, old_instance, new_instance);
 	}
 }
 
@@ -805,7 +809,17 @@ void EKF2Selector::Run()
 			_selected_unhealthy_since = 0;
 		}
 
-		if (!_instance[_selected_instance].healthy.get_state()) {
+		if (_param_ekf2_sel_rc_map.get() > 0) {
+			// Match the supplied patch: RC selection overrides all automatic switching,
+			// including failover from an unhealthy or silent primary.
+			const int32_t requested_instance = isRcOverride() ? _param_ekf2_sel_rc_inst.get() : 0;
+
+			// Check before narrowing to uint8_t so invalid parameters cannot wrap to another instance.
+			if (requested_instance >= 0 && requested_instance < EKF2_MAX_INSTANCES) {
+				SelectInstance(static_cast<uint8_t>(requested_instance));
+			}
+
+		} else if (!_instance[_selected_instance].healthy.get_state()) {
 			if (_selected_unhealthy_since == 0) {
 				_selected_unhealthy_since = hrt_absolute_time();
 			}
@@ -868,8 +882,55 @@ void EKF2Selector::Run()
 	PublishVehicleOdometry();
 	PublishWindEstimate();
 
+	debug_key_value_s dbg_key{};
+	strncpy(dbg_key.key, "SEL_FILT", sizeof(dbg_key.key));
+	dbg_key.value = _selected_instance;
+	dbg_key.timestamp = hrt_absolute_time();
+	_selection_pub.publish(dbg_key);
+
 	// re-schedule as backup timeout
 	ScheduleDelayed(FILTER_UPDATE_PERIOD);
+}
+
+bool EKF2Selector::isRcOverride()
+{
+	manual_control_setpoint_s manual_control_setpoint{};
+	_manual_control_setpoint_sub.copy(&manual_control_setpoint);
+
+	// Deliberately use the latest AUX value without validity, source, or age checks,
+	// as in the supplied patch. A failed copy leaves zeroes; NaN compares false.
+	float channel = 0.f;
+
+	switch (_param_ekf2_sel_rc_map.get()) {
+	case 1:
+		channel = manual_control_setpoint.aux1;
+		break;
+
+	case 2:
+		channel = manual_control_setpoint.aux2;
+		break;
+
+	case 3:
+		channel = manual_control_setpoint.aux3;
+		break;
+
+	case 4:
+		channel = manual_control_setpoint.aux4;
+		break;
+
+	case 5:
+		channel = manual_control_setpoint.aux5;
+		break;
+
+	case 6:
+		channel = manual_control_setpoint.aux6;
+		break;
+
+	default:
+		return false;
+	}
+
+	return channel > 0.5f;
 }
 
 void EKF2Selector::PublishEstimatorSelectorStatus()
