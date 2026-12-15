@@ -40,7 +40,10 @@ px4_add_module(
 		icm42688p_main.cpp
 		ICM42688P.cpp
 		ICM42688P.hpp
+		ICM42688P_ThermalCompensation.hpp
 		InvenSense_ICM42688P_registers.hpp
+	MODULE_CONFIG
+		module.yaml
 	DEPENDS
 		px4_work_queue
 		drivers_accelerometer

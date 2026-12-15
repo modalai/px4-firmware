@@ -673,6 +673,16 @@ void ICM42688P::ProcessAccel(const hrt_abstime &timestamp_sample, const FIFO::DA
 		accel.z[i] = (accel.z[i] == INT16_MIN) ? INT16_MAX : -accel.z[i];
 	}
 
+	// thermal compensation (Z, before rotation)
+	const float accel_scale = (isICM686 ? 32.f : 16.f) * CONSTANTS_ONE_G / 32768.f;
+	const int z_correction_counts = (int)(_thermal_compensation.z_correction() / accel_scale);
+
+	if (z_correction_counts != 0) {
+		for (int i = 0; i < accel.samples; i++) {
+			accel.z[i] = math::constrain((int)accel.z[i] + z_correction_counts, (int)INT16_MIN, (int)INT16_MAX);
+		}
+	}
+
 	_px4_accel.set_error_count(perf_event_count(_bad_register_perf) + perf_event_count(_bad_transfer_perf) +
 				   perf_event_count(_fifo_empty_perf) + perf_event_count(_fifo_overflow_perf));
 
@@ -766,6 +776,7 @@ bool ICM42688P::ProcessTemperature(const FIFO::DATA fifo[], const uint8_t sample
 		if (PX4_ISFINITE(TEMP_degC)) {
 			_px4_accel.set_temperature(TEMP_degC);
 			_px4_gyro.set_temperature(TEMP_degC);
+			_thermal_compensation.Update(hrt_absolute_time(), TEMP_degC);
 			return true;
 
 		} else {
