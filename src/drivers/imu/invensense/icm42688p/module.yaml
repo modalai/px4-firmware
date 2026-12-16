@@ -5,8 +5,8 @@ parameters:
     ICM42688_DT_COMP:
       description:
         short: Coefficient for temperature rate of change compensation for ICM42688 IMU AZ axis.
-        long: Held at 0 while the motors spin below takeoff RPM and for 1.5 s after reaching it,
-          then ramped in. Uses ESC RPM telemetry. Set to 0 to disable.
+        long: If ICM42688_TKO_RPM is set, held at 0 while the motors spin below it and for
+          1.5 s after reaching it, then ramped in (uses ESC RPM telemetry). Set to 0 to disable.
       type: float
       default: 0.0
       min: -1.0
@@ -15,8 +15,9 @@ parameters:
     ICM42688_AIR_OFF:
       description:
         short: ICM42688 accelerometer Z offset from motor airflow cooling
-        long: Offset added to the accelerometer Z axis while motor RPM is above takeoff
-          speed, to correct the thermal shift caused by prop airflow. Set to 0 to disable.
+        long: Offset added to the accelerometer Z axis while motor RPM is above
+          ICM42688_TKO_RPM, to correct the thermal shift caused by prop airflow. Requires
+          ICM42688_TKO_RPM to be set. Set to 0 to disable.
       type: float
       default: 0.0
       min: -0.1
@@ -28,10 +29,10 @@ parameters:
         short: ICM42688 thermal compensation takeoff RPM
         long: Motor RPM (RMS across ESCs) that marks takeoff for ICM42688_DT_COMP and
           ICM42688_AIR_OFF. Set between armed idle and hover RPM for the airframe.
-          Set to 0 to disable the takeoff gate (ICM42688_DT_COMP always fully applied)
+          0 (default) disables the takeoff gate (ICM42688_DT_COMP always fully applied)
           and ICM42688_AIR_OFF.
       type: int32
-      default: 8000
+      default: 0
       min: 0
       max: 40000
       unit: rpm
