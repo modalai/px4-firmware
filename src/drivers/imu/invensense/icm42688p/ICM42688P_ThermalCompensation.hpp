@@ -50,12 +50,15 @@ using namespace time_literals;
  *
  * Takeoff gate: prop-wash cooling at spool-up first moves accel Z opposite to the bench
  * thermal-rate response, so the temperature-rate correction is held at zero while the motors
- * spin below TAKEOFF_RPM, and for DT_GATE_DELAY_S after RPM first crosses it, then ramps in
+ * spin below ICM42688_TKO_RPM, and for DT_GATE_DELAY_S after RPM first crosses it, then ramps in
  * with DT_GATE_TAU_S. Restarts only after the motors stop. With the motors stopped, or without
  * RPM telemetry for longer than GATE_TIMEOUT_US, the full correction is used.
  *
- * Airflow offset (ICM42688_AIR_OFF): added while RPM is above TAKEOFF_RPM (released below
+ * Airflow offset (ICM42688_AIR_OFF): added while RPM is above ICM42688_TKO_RPM (released below
  * 75 % of it).
+ *
+ * ICM42688_TKO_RPM 0 disables the takeoff gate (full temperature-rate correction at all times)
+ * and the airflow offset.
  *
  * Both act on the sensor Z axis before the driver rotation. ESC telemetry is only read while
  * one of the parameters is non-zero.
@@ -63,7 +66,6 @@ using namespace time_literals;
 class ICM42688PThermalCompensation : public ModuleParams
 {
 public:
-	static constexpr float TAKEOFF_RPM = 8000.f;
 	static constexpr float SPINNING_RPM = 1000.f;
 	static constexpr float MAX_RPM = 40000.f;
 	static constexpr uint64_t TELEMETRY_TIMEOUT_US = 250000;
@@ -93,6 +95,7 @@ public:
 
 		const float dt_coefficient = _param_icm42688_dt_comp.get();
 		const float air_offset = _param_icm42688_air_off.get();
+		const float takeoff_rpm = static_cast<float>(_param_icm42688_tko_rpm.get());
 		const bool dt_enabled = std::isfinite(dt_coefficient) && fabsf(dt_coefficient) > 0.f;
 		const bool air_enabled = std::isfinite(air_offset) && fabsf(air_offset) > 0.f;
 
@@ -110,8 +113,8 @@ public:
 		const bool rpm_valid = _esc_valid && _esc_timestamp > 0 && now >= _esc_timestamp
 				       && now - _esc_timestamp <= TELEMETRY_TIMEOUT_US;
 
-		UpdateAirOffset(rpm_valid, air_enabled, air_offset);
-		UpdateDtGate(now, rpm_valid);
+		UpdateAirOffset(rpm_valid, air_enabled, air_offset, takeoff_rpm);
+		UpdateDtGate(now, rpm_valid, takeoff_rpm);
 		UpdateTemperatureRate(now, temperature, dt_enabled, dt_coefficient);
 	}
 
@@ -147,15 +150,15 @@ private:
 		_esc_rpm_rms = _esc_valid ? sqrtf(squared_rpm_sum / esc.esc_count) : NAN;
 	}
 
-	void UpdateAirOffset(bool rpm_valid, bool enabled, float air_offset)
+	void UpdateAirOffset(bool rpm_valid, bool enabled, float air_offset, float takeoff_rpm)
 	{
-		if (!enabled || !rpm_valid) {
+		if (!enabled || !rpm_valid || takeoff_rpm <= 0.f) {
 			_air_offset_active = false;
 
-		} else if (_esc_rpm_rms >= TAKEOFF_RPM) {
+		} else if (_esc_rpm_rms >= takeoff_rpm) {
 			_air_offset_active = true;
 
-		} else if (_esc_rpm_rms < TAKEOFF_RPM * 0.75f) {
+		} else if (_esc_rpm_rms < takeoff_rpm * 0.75f) {
 			_air_offset_active = false;
 		}
 
@@ -168,8 +171,16 @@ private:
 		}
 	}
 
-	void UpdateDtGate(uint64_t now, bool rpm_valid)
+	void UpdateDtGate(uint64_t now, bool rpm_valid, float takeoff_rpm)
 	{
+		if (takeoff_rpm <= 0.f) {
+			// gate disabled
+			_motors_spinning = false;
+			_spool_active = false;
+			_dt_gate_weight = 1.f;
+			return;
+		}
+
 		if (rpm_valid) {
 			_gate_last_valid_rpm = now;
 
@@ -180,7 +191,7 @@ private:
 			} else {
 				_motors_spinning = true;
 
-				if (!_spool_active && _esc_rpm_rms >= TAKEOFF_RPM) {
+				if (!_spool_active && _esc_rpm_rms >= takeoff_rpm) {
 					_spool_active = true;
 					_spool_start = now;
 				}
@@ -274,6 +285,7 @@ private:
 
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::ICM42688_DT_COMP>) _param_icm42688_dt_comp,
-		(ParamFloat<px4::params::ICM42688_AIR_OFF>) _param_icm42688_air_off
+		(ParamFloat<px4::params::ICM42688_AIR_OFF>) _param_icm42688_air_off,
+		(ParamInt<px4::params::ICM42688_TKO_RPM>) _param_icm42688_tko_rpm
 	)
 };
