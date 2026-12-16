@@ -57,6 +57,9 @@ using namespace time_literals;
  * Airflow offset (ICM42688_AIR_OFF): added while RPM is above ICM42688_TKO_RPM (released below
  * 75 % of it).
  *
+ * ICM42688_TKO_RPM 0 disables the takeoff gate (full temperature-rate correction at all times)
+ * and the airflow offset.
+ *
  * Both act on the sensor Z axis before the driver rotation. ESC telemetry is only read while
  * one of the parameters is non-zero.
  */
@@ -149,7 +152,7 @@ private:
 
 	void UpdateAirOffset(bool rpm_valid, bool enabled, float air_offset, float takeoff_rpm)
 	{
-		if (!enabled || !rpm_valid) {
+		if (!enabled || !rpm_valid || takeoff_rpm <= 0.f) {
 			_air_offset_active = false;
 
 		} else if (_esc_rpm_rms >= takeoff_rpm) {
@@ -170,6 +173,14 @@ private:
 
 	void UpdateDtGate(uint64_t now, bool rpm_valid, float takeoff_rpm)
 	{
+		if (takeoff_rpm <= 0.f) {
+			// gate disabled
+			_motors_spinning = false;
+			_spool_active = false;
+			_dt_gate_weight = 1.f;
+			return;
+		}
+
 		if (rpm_valid) {
 			_gate_last_valid_rpm = now;
 
