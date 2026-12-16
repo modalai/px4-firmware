@@ -23,3 +23,13 @@ parameters:
       max: 0.1
       unit: m/s^2
       decimal: 3
+    ICM42688_TKO_RPM:
+      description:
+        short: ICM42688 thermal compensation takeoff RPM
+        long: Motor RPM (RMS across ESCs) that marks takeoff for ICM42688_DT_COMP and
+          ICM42688_AIR_OFF. Set between armed idle and hover RPM for the airframe.
+      type: int32
+      default: 8000
+      min: 1000
+      max: 40000
+      unit: rpm
