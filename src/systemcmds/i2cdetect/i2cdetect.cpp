@@ -45,6 +45,11 @@
 
 #include <stdlib.h>
 
+#if defined(__PX4_QURT)
+#include <lib/drivers/device/i2c.h>
+#include <string.h>
+#endif
+
 namespace i2cdetect
 {
 
@@ -141,7 +146,12 @@ int usage(const char *reason = nullptr)
 	PRINT_MODULE_DESCRIPTION("Utility to scan for I2C devices on a particular bus.");
 
 	PRINT_MODULE_USAGE_NAME_SIMPLE("i2cdetect", "command");
+#if defined(__PX4_QURT)
+	PRINT_MODULE_USAGE_PARAM_INT('b', 1, 5, 1, "I2C bus (1, 2, 4, 5)", true);
+	PRINT_MODULE_USAGE_COMMAND_DESCR("clear", "Clear an initialized SLPI bus once without scanning (bench only)");
+#else
 	PRINT_MODULE_USAGE_PARAM_INT('b', 1, 4, 1, "I2C bus", true);
+#endif
 
 	return PX4_OK;
 }
@@ -173,6 +183,17 @@ int i2cdetect_main(int argc, char *argv[])
 			break;
 		}
 	}
+
+#if defined(__PX4_QURT)
+	if (myoptind < argc) {
+		if (myoptind + 1 == argc && !strcmp(argv[myoptind], "clear")) {
+			return device::I2C::test_bus_clear(i2c_bus);
+		}
+
+		i2cdetect::usage("Expected 'clear' or no command");
+		return PX4_ERROR;
+	}
+#endif
 
 	return i2cdetect::detect(i2c_bus);
 }

@@ -49,6 +49,7 @@
 #include <px4_platform_common/i2c_spi_buses.h>
 
 extern "C" {
+	__EXPORT int fc_clear_i2c_bus(int fd);
 	__EXPORT void fc_uninitialize_i2c_bus(int fd);
 }
 
@@ -92,6 +93,26 @@ I2C::I2C(const I2CSPIDriverConfig &config)
 
 I2C::~I2C()
 {
+	track_bus_clear_fd(false);
+}
+
+// SLPI fds are port indices (currently 0..7). Only use successfully initialized
+// devices for the bench test so clearing a bus never changes its clock.
+void I2C::track_bus_clear_fd(bool add)
+{
+	if (_i2c_fd < 0 || _i2c_fd >= 32) {
+		return;
+	}
+
+	for (auto &entry : _bus_mutex) {
+		if (entry._bus == get_device_bus()) {
+			const uint32_t bit = 1u << _i2c_fd;
+			pthread_mutex_lock(&entry._mutex);
+			entry._open_fds = add ? (entry._open_fds | bit) : (entry._open_fds & ~bit);
+			pthread_mutex_unlock(&entry._mutex);
+			break;
+		}
+	}
 }
 
 int
@@ -153,12 +174,43 @@ I2C::init()
 		goto out;
 	}
 
+	track_bus_clear_fd(true);
+
 	// tell the world where we are
 	// PX4_INFO("on I2C bus %d at 0x%02x", get_device_bus(), get_device_address());
 
 out:
 
 	return ret;
+}
+
+int I2C::test_bus_clear(int bus)
+{
+	for (auto &entry : _bus_mutex) {
+		if (entry._bus != bus) {
+			continue;
+		}
+
+		if (pthread_mutex_lock(&entry._mutex) != 0) {
+			PX4_ERR("Could not lock I2C bus %d", bus);
+			return PX4_ERROR;
+		}
+
+		if (entry._open_fds == 0) {
+			pthread_mutex_unlock(&entry._mutex);
+			PX4_ERR("No initialized I2C device on bus %d", bus);
+			return PX4_ERROR;
+		}
+
+		const int fd = __builtin_ctz(entry._open_fds);
+		const int rc = fc_clear_i2c_bus(fd);
+		pthread_mutex_unlock(&entry._mutex);
+		PX4_INFO("fc_clear_i2c_bus bus=%d fd=%d rc=%d", bus, fd, rc);
+		return rc;
+	}
+
+	PX4_ERR("Invalid I2C bus %d", bus);
+	return PX4_ERROR;
 }
 
 void

@@ -65,6 +65,8 @@ public:
 
 	virtual int	init() override;
 
+	static int	test_bus_clear(int bus);
+
 	typedef int (*_config_i2c_bus_func_t)(uint8_t, uint8_t, uint32_t);
 	typedef int (*_set_i2c_address_func_t)(int, uint8_t);
 	typedef int (*_i2c_transfer_func_t)(int, const uint8_t *, const unsigned, uint8_t *, const unsigned);
@@ -122,6 +124,8 @@ protected:
 	virtual bool	external() const override { return px4_i2c_bus_external(_device_id.devid_s.bus); }
 
 private:
+	void track_bus_clear_fd(bool add);
+
 	uint32_t		               _frequency{0};
 	int                            _i2c_fd{-1};
 	pthread_mutex_t               *_mutex{nullptr};
@@ -135,6 +139,7 @@ private:
 	static struct _bus_mutex_t {
 		int _bus;
 		pthread_mutex_t _mutex{PTHREAD_MUTEX_INITIALIZER};
+		uint32_t _open_fds{0};
 	} _bus_mutex[MAX_I2C_BUS];
 };
 
