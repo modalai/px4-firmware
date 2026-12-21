@@ -68,6 +68,11 @@ static task_entry_t taskmap[PX4_MAX_TASKS];
 static bool task_mutex_initialized = false;
 static pthread_mutex_t task_mutex;
 
+// Per thread load statistics in the SLPI image (modalai_shared.h in
+// modalai-slpi), called from the new thread. Weak: images without it still
+// load PX4.
+extern "C" int modalai_thread_register(const char *name) __attribute__((weak));
+
 // These are some Qurt pthread stubs needed for compilation and linking
 extern "C" {
 
@@ -114,6 +119,9 @@ static void *entry_adapter(void *ptr)
 {
 	task_entry_t *data;
 	data = (task_entry_t *) ptr;
+
+	// Without the "PX4_" prefix, the SLPI image keeps 15 characters
+	if (modalai_thread_register) { modalai_thread_register(&data->name[4]); }
 
 	if (data->main_entry) { data->main_entry(data->argc, data->argv); }
 

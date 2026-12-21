@@ -225,11 +225,23 @@ const wq_config_t &ins_instance_to_wq(uint8_t instance)
 	return wq_configurations::INS0;
 }
 
+#if defined(__PX4_QURT)
+// Per thread load statistics in the SLPI image (modalai_shared.h in
+// modalai-slpi). Weak: images without it still load PX4.
+extern "C" int modalai_thread_register(const char *name) __attribute__((weak));
+#endif
+
 static void *
 WorkQueueRunner(void *context)
 {
 	wq_config_t *config = static_cast<wq_config_t *>(context);
 	WorkQueue wq(*config);
+
+#if defined(__PX4_QURT)
+
+	if (modalai_thread_register) { modalai_thread_register(config->name); }
+
+#endif
 
 	// add to work queue list
 	_wq_manager_wqs_list->add(&wq);
