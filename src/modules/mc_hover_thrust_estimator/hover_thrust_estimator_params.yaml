@@ -53,6 +53,27 @@ parameters:
       min: 1.0
       max: 20.0
       unit: m/s
+    HTE_DRAG_THR:
+      description:
+        short: Body XY specific force above which the estimate is frozen
+        long: |-
+          The rotors only produce force along the body Z axis, so the specific
+          force the accelerometer measures in the body XY plane is aerodynamic
+          drag. It grows with airspeed and needs no velocity estimate, unlike
+          HTE_VXY_THR which has no effect without GNSS, optical flow or VIO.
+
+          While the low-passed (about 1 Hz) XY specific force is above this
+          threshold no measurement is fused and the estimate keeps its value.
+          This keeps fast forward flight, where the rotors need more thrust
+          setpoint for the same force, from biasing the estimate.
+
+          Set to 0 to disable.
+      type: float
+      default: 0.0
+      decimal: 1
+      min: 0.0
+      max: 10.0
+      unit: m/s^2
     HTE_VZ_THR:
       description:
         short: Vertical velocity threshold for sensitivity reduction

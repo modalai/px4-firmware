@@ -43,6 +43,7 @@
 
 #include <drivers/drv_hrt.h>
 #include <lib/hysteresis/hysteresis.h>
+#include <lib/mathlib/math/filter/AlphaFilter.hpp>
 #include <lib/perf/perf_counter.h>
 #include <px4_platform_common/defines.h>
 #include <px4_platform_common/module.h>
@@ -54,6 +55,7 @@
 #include <uORB/SubscriptionCallback.hpp>
 #include <uORB/topics/hover_thrust_estimate.h>
 #include <uORB/topics/parameter_update.h>
+#include <uORB/topics/vehicle_acceleration.h>
 #include <uORB/topics/vehicle_attitude.h>
 #include <uORB/topics/vehicle_land_detected.h>
 #include <uORB/topics/vehicle_local_position.h>
@@ -111,6 +113,7 @@ private:
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
 	uORB::Subscription _vehicle_thrust_setpoint_sub{ORB_ID(vehicle_thrust_setpoint)};
 	uORB::Subscription _control_allocator_status_sub{ORB_ID(control_allocator_status)};
+	uORB::Subscription _vehicle_acceleration_sub{ORB_ID(vehicle_acceleration)};
 
 	hrt_abstime _timestamp_last{0};
 
@@ -119,6 +122,15 @@ private:
 	bool _in_air{false};
 
 	bool _valid{false};
+
+	// Specific force in the body XY plane. The rotors only produce force along body Z, so
+	// what the accelerometer measures in XY is aerodynamic drag: a measure of airspeed that
+	// needs no velocity estimate (no GNSS, optical flow or VIO).
+	static constexpr float DRAG_ACC_TIME_CONSTANT = 0.16f; ///< [s], a cutoff of about 1 Hz
+	AlphaFilter<float> _drag_acc_x_lpf{DRAG_ACC_TIME_CONSTANT};
+	AlphaFilter<float> _drag_acc_y_lpf{DRAG_ACC_TIME_CONSTANT};
+	float _drag_acc_xy{NAN}; ///< [m/s^2] norm of the filtered XY specific force, NAN if there is no data
+	bool _fusion_inhibited{false};
 
 	systemlib::Hysteresis _valid_hysteresis{false};
 
@@ -132,6 +144,7 @@ private:
 		(ParamFloat<px4::params::HTE_THR_MIN>) _param_hte_thr_min,
 		(ParamFloat<px4::params::HTE_VXY_THR>) _param_hte_vxy_thr,
 		(ParamFloat<px4::params::HTE_VZ_THR>) _param_hte_vz_thr,
+		(ParamFloat<px4::params::HTE_DRAG_THR>) _param_hte_drag_thr,
 		(ParamFloat<px4::params::MPC_THR_HOVER>) _param_mpc_thr_hover
 	)
 };

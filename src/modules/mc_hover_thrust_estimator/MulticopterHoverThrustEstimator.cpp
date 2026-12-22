@@ -72,6 +72,11 @@ void MulticopterHoverThrustEstimator::reset()
 	_hover_thrust_ekf.setHoverThrust(_param_mpc_thr_hover.get());
 	_hover_thrust_ekf.setHoverThrustStdDev(_param_hte_ht_err_init.get());
 	_hover_thrust_ekf.resetAccelNoise();
+
+	_drag_acc_x_lpf.reset(0.f);
+	_drag_acc_y_lpf.reset(0.f);
+	_drag_acc_xy = NAN;
+	_fusion_inhibited = false;
 }
 
 void MulticopterHoverThrustEstimator::updateParams()
@@ -159,6 +164,26 @@ void MulticopterHoverThrustEstimator::Run()
 
 		_hover_thrust_ekf.predict(dt);
 
+		// Low-pass the body XY specific force, it tells how fast the vehicle moves through the air
+		vehicle_acceleration_s vehicle_acceleration;
+
+		if (_vehicle_acceleration_sub.copy(&vehicle_acceleration)
+		    && (hrt_elapsed_time(&vehicle_acceleration.timestamp) < 100_ms)
+		    && PX4_ISFINITE(vehicle_acceleration.xyz[0]) && PX4_ISFINITE(vehicle_acceleration.xyz[1])) {
+
+			_drag_acc_xy = matrix::Vector2f(_drag_acc_x_lpf.update(vehicle_acceleration.xyz[0], dt),
+							_drag_acc_y_lpf.update(vehicle_acceleration.xyz[1], dt)).norm();
+
+		} else {
+			_drag_acc_xy = NAN;
+		}
+
+		// In fast flight the rotors need more thrust setpoint for the same force, which the
+		// model does not know: the measurements would pull the estimate up. Do not fuse then,
+		// the estimate keeps its value. Without data the estimator behaves as it does without the gate.
+		_fusion_inhibited = (_param_hte_drag_thr.get() > FLT_EPSILON) && PX4_ISFINITE(_drag_acc_xy)
+				    && (_drag_acc_xy > _param_hte_drag_thr.get());
+
 		vehicle_attitude_s vehicle_attitude{};
 		_vehicle_attitude_sub.copy(&vehicle_attitude);
 
@@ -186,18 +211,20 @@ void MulticopterHoverThrustEstimator::Run()
 									local_pos.vy).norm() - _param_hte_vxy_thr.get()) + 1.f,
 									1.f);
 
-				_hover_thrust_ekf.setMeasurementNoiseScale(fmaxf(meas_noise_coeff_xy, meas_noise_coeff_z));
-				_hover_thrust_ekf.fuseAccZ(-local_pos.az, -thrust_allocated(2));
+				if (!_fusion_inhibited) {
+					_hover_thrust_ekf.setMeasurementNoiseScale(fmaxf(meas_noise_coeff_xy, meas_noise_coeff_z));
+					_hover_thrust_ekf.fuseAccZ(-local_pos.az, -thrust_allocated(2));
 
-				bool valid = (_hover_thrust_ekf.getHoverThrustEstimateVar() < 0.001f);
+					bool valid = (_hover_thrust_ekf.getHoverThrustEstimateVar() < 0.001f);
 
-				// The test ratio does not need to pass all the time to have a valid estimate
-				if (!_valid) {
-					valid = valid && (_hover_thrust_ekf.getInnovationTestRatio() < 1.f);
+					// The test ratio does not need to pass all the time to have a valid estimate
+					if (!_valid) {
+						valid = valid && (_hover_thrust_ekf.getInnovationTestRatio() < 1.f);
+					}
+
+					_valid_hysteresis.set_state_and_update(valid, local_pos.timestamp);
+					_valid = _valid_hysteresis.get_state();
 				}
-
-				_valid_hysteresis.set_state_and_update(valid, local_pos.timestamp);
-				_valid = _valid_hysteresis.get_state();
 
 				publishStatus(vehicle_thrust_setpoint.timestamp);
 			}
@@ -288,6 +315,9 @@ int MulticopterHoverThrustEstimator::custom_command(int argc, char *argv[])
 
 int MulticopterHoverThrustEstimator::print_status()
 {
+	PX4_INFO("hover thrust: %.3f (%s)", (double)_hover_thrust_ekf.getHoverThrustEstimate(), _valid ? "valid" : "not valid");
+	PX4_INFO("body XY specific force: %.2f m/s^2, threshold %.2f m/s^2 (%s)", (double)_drag_acc_xy,
+		 (double)_param_hte_drag_thr.get(), _fusion_inhibited ? "estimate frozen" : "fusing");
 	perf_print_counter(_cycle_perf);
 
 	return 0;
