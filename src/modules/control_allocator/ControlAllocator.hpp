@@ -55,6 +55,7 @@
 #include <ActuatorEffectivenessSpacecraft.hpp>
 
 #include "ActuatorGroupPreflightCheck.hpp"
+#include "MotorCeilingEstimator.hpp"
 
 #include <ControlAllocation.hpp>
 #include <ControlAllocationPseudoInverse.hpp>
@@ -74,6 +75,8 @@
 #include <uORB/topics/actuator_servos.h>
 #include <uORB/topics/actuator_servos_trim.h>
 #include <uORB/topics/control_allocator_status.h>
+#include <uORB/topics/esc_status.h>
+#include <uORB/topics/motor_limits.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/vehicle_control_mode.h>
 #include <uORB/topics/vehicle_torque_setpoint.h>
@@ -94,6 +97,10 @@ public:
 
 	static constexpr float ICE_SHEDDING_ON_SEC = 2.0f;
 	static constexpr float ICE_SHEDDING_OUTPUT = 0.01f;
+
+	/** Never take away more than this from a motor, whatever the ESC reports [motor command] */
+	static constexpr float MOTOR_CEILING_FLOOR = 0.5f;
+	static constexpr hrt_abstime MOTOR_CEILING_TIMEOUT = 100000; ///< [us]
 
 
 	using ActuatorVector = ActuatorEffectiveness::ActuatorVector;
@@ -124,11 +131,16 @@ private:
 	struct ParamHandles {
 		param_t slew_rate_motors[MAX_NUM_MOTORS];
 		param_t slew_rate_servos[MAX_NUM_SERVOS];
+		param_t esc_rpm_min;
+		param_t esc_rpm_max;
+		param_t esc_cmd_type;
 	};
 
 	struct Params {
 		float slew_rate_motors[MAX_NUM_MOTORS];
 		float slew_rate_servos[MAX_NUM_SERVOS];
+		int32_t esc_rpm_min;
+		int32_t esc_rpm_max;
 	};
 
 	/**
@@ -142,6 +154,15 @@ private:
 	void update_effectiveness_matrix_if_needed(EffectivenessUpdateReason reason);
 
 	void check_for_motor_failures();
+
+	/**
+	 * Lower the maximum of each motor to what its ESC can deliver right now (see MotorCeilingEstimator),
+	 * so that the desaturation works with the real limits.
+	 */
+	void update_motor_ceilings(const hrt_abstime now);
+
+	/** Log the motor limits and which motors reached them. To be called after the allocation. */
+	void publish_motor_limits(const hrt_abstime now);
 
 	void publish_control_allocator_status(int matrix_index);
 
@@ -202,6 +223,7 @@ private:
 
 	// Outputs
 	uORB::PublicationMulti<control_allocator_status_s> _control_allocator_status_pub[2] {ORB_ID(control_allocator_status), ORB_ID(control_allocator_status)};
+	uORB::Publication<motor_limits_s> _motor_limits_pub{ORB_ID(motor_limits)};
 
 	uORB::Publication<actuator_motors_s>	_actuator_motors_pub{ORB_ID(actuator_motors)};
 	uORB::Publication<actuator_servos_s>	_actuator_servos_pub{ORB_ID(actuator_servos)};
@@ -212,6 +234,7 @@ private:
 	uORB::Subscription _vehicle_status_sub{ORB_ID(vehicle_status)};
 	uORB::Subscription _vehicle_control_mode_sub{ORB_ID(vehicle_control_mode)};
 	uORB::Subscription _failure_detector_status_sub{ORB_ID(failure_detector_status)};
+	uORB::Subscription _esc_status_sub{ORB_ID(esc_status)};
 
 	matrix::Vector3f _torque_sp;
 	matrix::Vector3f _thrust_sp;
@@ -236,13 +259,24 @@ private:
 	Params _params{};
 	bool _has_slew_rate{false};
 
+	MotorCeilingEstimator _motor_ceiling[MAX_NUM_MOTORS] {};
+	hrt_abstime _motor_ceiling_last_sample[MAX_NUM_MOTORS] {};
+	hrt_abstime _motor_ceiling_last_update{0};
+	bool _motor_ceiling_enabled{false};
+	uint16_t _motor_saturated{0}; ///< motors that reached their maximum since the last motor_limits message
+	hrt_abstime _last_motor_limits_pub{0};
+
 
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::CA_AIRFRAME>) _param_ca_airframe,
 		(ParamInt<px4::params::CA_METHOD>) _param_ca_method,
 		(ParamInt<px4::params::CA_FAILURE_MODE>) _param_ca_failure_mode,
 		(ParamInt<px4::params::CA_R_REV>) _param_r_rev,
-		(ParamFloat<px4::params::CA_ICE_PERIOD>) _param_ice_shedding_period
+		(ParamFloat<px4::params::CA_ICE_PERIOD>) _param_ice_shedding_period,
+		(ParamBool<px4::params::CA_RPM_SAT_EN>) _param_ca_rpm_sat_en,
+		(ParamFloat<px4::params::CA_RPM_SAT_DUTY>) _param_ca_rpm_sat_duty,
+		(ParamFloat<px4::params::CA_RPM_SAT_TAU>) _param_ca_rpm_sat_tau,
+		(ParamFloat<px4::params::THR_MDL_FAC>) _param_thr_mdl_fac
 	)
 
 };

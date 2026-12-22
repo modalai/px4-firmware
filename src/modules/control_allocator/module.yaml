@@ -636,6 +636,50 @@ parameters:
             min: 0.0
             default: 0.0
 
+        CA_RPM_SAT_EN:
+            description:
+                short: Saturation feedback for RPM controlled motors
+                long: |
+                    Only for ESCs that take RPM commands (VOXL ESC with VOXL_ESC_CMD set to RPM), no effect otherwise.
+
+                    An RPM controlled ESC silently falls behind its setpoint when the battery voltage is not
+                    enough for the commanded RPM. With this enabled, the highest RPM that each motor can reach is
+                    estimated from the RPM and duty cycle that the ESC reports, and the allocation uses it as the
+                    maximum of that motor. Thrust is then reduced in favor of roll and pitch when the
+                    battery sags. Nothing changes as long as VOXL_ESC_RPM_MAX is within reach.
+
+                    The estimate is logged in the motor_limits topic.
+            type: boolean
+            default: 0
+
+        CA_RPM_SAT_DUTY:
+            description:
+                short: Duty cycle at which an RPM controlled motor counts as saturated
+                long: |
+                    Used if CA_RPM_SAT_EN is enabled. Slightly below 1, so that the ESC keeps some duty cycle to
+                    regulate the RPM.
+            type: float
+            decimal: 2
+            increment: 0.01
+            min: 0.5
+            max: 1.0
+            default: 0.97
+
+        CA_RPM_SAT_TAU:
+            description:
+                short: Time constant for lowering the maximum of an RPM controlled motor
+                long: |
+                    Used if CA_RPM_SAT_EN is enabled. An accelerating motor needs extra duty cycle, which looks as if
+                    it was close to its limit. Larger values ignore longer accelerations, but react
+                    later to a sagging battery. The limit is released 4 times faster.
+            type: float
+            decimal: 2
+            increment: 0.05
+            unit: s
+            min: 0.0
+            max: 2.0
+            default: 0.2
+
 # Mixer
 mixer:
     actuator_types:

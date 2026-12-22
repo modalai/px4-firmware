@@ -46,6 +46,7 @@ px4_add_module(
 		ControlAllocator.hpp
 		ActuatorGroupPreflightCheck.cpp
 		ActuatorGroupPreflightCheck.hpp
+		MotorCeilingEstimator.hpp
 	MODULE_CONFIG
 		module.yaml
 	DEPENDS
@@ -56,3 +57,5 @@ px4_add_module(
 		px4_work_queue
 		SlewRate
 )
+
+px4_add_unit_gtest(SRC MotorCeilingEstimatorTest.cpp)

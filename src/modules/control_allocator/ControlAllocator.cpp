@@ -58,6 +58,7 @@ ControlAllocator::ControlAllocator() :
 {
 	_control_allocator_status_pub[0].advertise();
 	_control_allocator_status_pub[1].advertise();
+	_motor_limits_pub.advertise(); // always, the logger only picks it up if it is there when the logger starts
 
 	_actuator_motors_pub.advertise();
 	_actuator_servos_pub.advertise();
@@ -74,6 +75,11 @@ ControlAllocator::ControlAllocator() :
 		snprintf(buffer, sizeof(buffer), "CA_SV%u_SLEW", i);
 		_param_handles.slew_rate_servos[i] = param_find(buffer);
 	}
+
+	// Only exist on boards with the VOXL ESC driver
+	_param_handles.esc_rpm_min = param_find("VOXL_ESC_RPM_MIN");
+	_param_handles.esc_rpm_max = param_find("VOXL_ESC_RPM_MAX");
+	_param_handles.esc_cmd_type = param_find("VOXL_ESC_CMD");
 
 	parameters_updated();
 }
@@ -117,6 +123,24 @@ ControlAllocator::parameters_updated()
 	for (int i = 0; i < MAX_NUM_SERVOS; ++i) {
 		param_get(_param_handles.slew_rate_servos[i], &_params.slew_rate_servos[i]);
 		_has_slew_rate |= _params.slew_rate_servos[i] > FLT_EPSILON;
+	}
+
+	// Motor ceilings need an ESC that takes RPM commands: with duty cycle commands the maximum command is
+	// the real limit already
+	int32_t esc_cmd_type = -1;
+	_motor_ceiling_enabled = _param_ca_rpm_sat_en.get()
+				 && _param_handles.esc_cmd_type != PARAM_INVALID
+				 && param_get(_param_handles.esc_cmd_type, &esc_cmd_type) == PX4_OK && esc_cmd_type == 0
+				 && param_get(_param_handles.esc_rpm_min, &_params.esc_rpm_min) == PX4_OK
+				 && param_get(_param_handles.esc_rpm_max, &_params.esc_rpm_max) == PX4_OK
+				 && _params.esc_rpm_max > _params.esc_rpm_min;
+
+	for (MotorCeilingEstimator &motor_ceiling : _motor_ceiling) {
+		motor_ceiling.setParameters(_param_ca_rpm_sat_duty.get(), _param_ca_rpm_sat_tau.get());
+
+		if (!_motor_ceiling_enabled) {
+			motor_ceiling.reset(); // do not start from an old estimate when it gets enabled again
+		}
 	}
 
 	// Allocation method & effectiveness source
@@ -408,6 +432,9 @@ ControlAllocator::Run()
 
 		update_effectiveness_matrix_if_needed(EffectivenessUpdateReason::NO_EXTERNAL_UPDATE);
 
+		// after the above, as that sets the maximum back to 1
+		update_motor_ceilings(now);
+
 		// Set control setpoint vector(s)
 		matrix::Vector<float, NUM_AXES> c[ActuatorEffectiveness::MAX_NUM_MATRICES];
 		c[0](0) = _torque_sp(0);
@@ -472,6 +499,8 @@ ControlAllocator::Run()
 
 		_last_status_pub = now;
 	}
+
+	publish_motor_limits(now);
 
 	perf_end(_loop_perf);
 }
@@ -609,6 +638,124 @@ ControlAllocator::update_effectiveness_matrix_if_needed(EffectivenessUpdateReaso
 	}
 }
 
+
+void
+ControlAllocator::update_motor_ceilings(const hrt_abstime now)
+{
+	if (!_motor_ceiling_enabled) {
+		return; // the maximum stays at 1, as set by update_effectiveness_matrix_if_needed()
+	}
+
+	const float dt = math::constrain((now - _motor_ceiling_last_update) * 1e-6f, 0.f, 0.1f);
+	_motor_ceiling_last_update = now;
+
+	esc_status_s esc_status;
+
+	if (_esc_status_sub.update(&esc_status)) {
+		const int esc_count = math::min((int)esc_status.esc_count, (int)esc_status_s::CONNECTED_ESC_MAX);
+
+		for (int i = 0; i < esc_count; ++i) {
+			// The reports are in the order of the ESC hardware, the function tells the motor
+			const esc_report_s &report = esc_status.esc[i];
+			const int motor = (int)report.actuator_function - (int)esc_report_s::ACTUATOR_FUNCTION_MOTOR1;
+
+			// The ESCs take turns, most of the reports are repeated from the last message
+			if (motor < 0 || motor >= MAX_NUM_MOTORS || report.timestamp == _motor_ceiling_last_sample[motor]) {
+				continue;
+			}
+
+			const float sample_dt = math::constrain((report.timestamp - _motor_ceiling_last_sample[motor]) * 1e-6f, 0.f, 0.1f);
+			_motor_ceiling_last_sample[motor] = report.timestamp;
+
+			if (_armed && report.esc_state != esc_report_s::ESC_STATE_TURTLE_MODE) {
+				_motor_ceiling[motor].update(report.esc_rpm, report.esc_power * 0.01f, _params.esc_rpm_max, sample_dt);
+
+			} else {
+				_motor_ceiling[motor].reset();
+			}
+		}
+	}
+
+	ActuatorVector maximum[ActuatorEffectiveness::MAX_NUM_MATRICES];
+	int actuator_idx_matrix[ActuatorEffectiveness::MAX_NUM_MATRICES] {};
+
+	for (int i = 0; i < _num_control_allocation; ++i) {
+		maximum[i] = _control_allocation[i]->getActuatorMax();
+	}
+
+	for (int motor = 0; motor < _num_actuators[0] && motor < MAX_NUM_MOTORS; ++motor) {
+		if (now > _motor_ceiling_last_sample[motor] + MOTOR_CEILING_TIMEOUT) {
+			_motor_ceiling[motor].release(dt);
+		}
+
+		const float command = MotorCeilingEstimator::commandFromRpm(_motor_ceiling[motor].ratio() * _params.esc_rpm_max,
+				      _params.esc_rpm_min, _params.esc_rpm_max, _param_thr_mdl_fac.get());
+
+		const int selected_matrix = _control_allocation_selection_indexes[motor]; // motors come first
+		maximum[selected_matrix](actuator_idx_matrix[selected_matrix]++) = math::constrain(command, MOTOR_CEILING_FLOOR, 1.f);
+	}
+
+	for (int i = 0; i < _num_control_allocation; ++i) {
+		_control_allocation[i]->setActuatorMax(maximum[i]);
+	}
+}
+
+void
+ControlAllocator::publish_motor_limits(const hrt_abstime now)
+{
+	if (!_motor_ceiling_enabled) {
+		return;
+	}
+
+	const int num_motors = math::min(_num_actuators[0], (int)motor_limits_s::NUM_MOTORS);
+	float command_max[motor_limits_s::NUM_MOTORS];
+	int actuator_idx_matrix[ActuatorEffectiveness::MAX_NUM_MATRICES] {};
+
+	for (int motor = 0; motor < num_motors; ++motor) {
+		const int selected_matrix = _control_allocation_selection_indexes[motor];
+		const int actuator_idx = actuator_idx_matrix[selected_matrix]++;
+		command_max[motor] = _control_allocation[selected_matrix]->getActuatorMax()(actuator_idx);
+
+		// Collected in every cycle, so that a short saturation is not lost between two messages
+		if (_control_allocation[selected_matrix]->getActuatorSetpoint()(actuator_idx) > command_max[motor] - FLT_EPSILON) {
+			_motor_saturated |= 1u << motor;
+		}
+	}
+
+	if (now - _last_motor_limits_pub < 10_ms) {
+		return;
+	}
+
+	motor_limits_s motor_limits{};
+
+	for (int motor = 0; motor < motor_limits_s::NUM_MOTORS; ++motor) {
+		if (motor >= num_motors) {
+			motor_limits.rpm_ceiling[motor] = NAN;
+			motor_limits.rpm_ceiling_raw[motor] = NAN;
+			motor_limits.command_max[motor] = NAN;
+			continue;
+		}
+
+		motor_limits.rpm_ceiling[motor] = _motor_ceiling[motor].ratio() * _params.esc_rpm_max;
+		motor_limits.rpm_ceiling_raw[motor] = _motor_ceiling[motor].ratioRaw() * _params.esc_rpm_max;
+		motor_limits.command_max[motor] = command_max[motor];
+
+		if (command_max[motor] < 1.f) {
+			motor_limits.limited |= 1u << motor;
+		}
+
+		if (now > _motor_ceiling_last_sample[motor] + MOTOR_CEILING_TIMEOUT) {
+			motor_limits.feedback_timeout |= 1u << motor;
+		}
+	}
+
+	motor_limits.saturated = _motor_saturated;
+	motor_limits.timestamp = hrt_absolute_time();
+	_motor_limits_pub.publish(motor_limits);
+
+	_motor_saturated = 0;
+	_last_motor_limits_pub = now;
+}
 
 void
 ControlAllocator::handle_stopped_motors(const hrt_abstime now)
@@ -990,6 +1137,15 @@ int ControlAllocator::print_status()
 
 		printf("\n");
 		PX4_INFO("  Configured actuators: %i", num_configured);
+	}
+
+	if (_motor_ceiling_enabled) {
+		for (int i = 0; i < _num_actuators[0] && i < MAX_NUM_MOTORS; ++i) {
+			PX4_INFO("Motor %i RPM ceiling: %.0f", i + 1, (double)(_motor_ceiling[i].ratio() * _params.esc_rpm_max));
+		}
+
+	} else if (_param_ca_rpm_sat_en.get()) {
+		PX4_WARN("CA_RPM_SAT_EN has no effect: the ESC does not use RPM commands");
 	}
 
 	if (_handled_motor_failure_bitmask) {
