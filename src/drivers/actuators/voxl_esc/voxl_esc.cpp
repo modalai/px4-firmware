@@ -301,6 +301,7 @@ int VoxlEsc::load_params(voxl_esc_params_t *params, ch_assign_t *map)
 	param_get(param_find("VOXL_ESC_GPIO_RC"), &params->gpio_rc_channel);
 	param_get(param_find("VOXL_ESC_GPIO_MN"), &params->gpio_pwm_min);
 	param_get(param_find("VOXL_ESC_GPIO_MX"), &params->gpio_pwm_max);
+	param_get(param_find("VOXL_ESC_GPIO_LS"), &params->gpio_rc_loss_state);
 
 	param_get(param_find("VOXL_ESC_CMD"), &params->cmd_type);
 
@@ -370,6 +371,11 @@ int VoxlEsc::load_params(voxl_esc_params_t *params, ch_assign_t *map)
 			PX4_ERR("Invalid GPIO PWM range. The difference between GPIO_PWM_MAX and GPIO_PWM_MIN must be at least %d us to account for hysteresis.  Please verify parameters.", 2 * VOXL_ESC_GPIO_HSYT_US);
 			params->gpio_rc_channel = -1;
 		}
+	}
+
+	if (params->gpio_rc_loss_state < -1 || params->gpio_rc_loss_state > 1) {
+		PX4_ERR("Invalid parameter VOXL_ESC_GPIO_LS.  Please verify parameters.");
+		params->gpio_rc_loss_state = -1;
 	}
 
 	for (int i = 0; i < VOXL_ESC_OUTPUT_CHANNELS; i++) {
@@ -1533,39 +1539,56 @@ void VoxlEsc::Run()
 				_turtle_mode_en = activate;
 			}
 		}
+	}
 
+	// GPIO control follows input_rc, not manual_control_setpoint: the latter
+	// stops publishing on RC loss, so a loss would never reach this logic.
+	if (_parameters.gpio_rc_channel > 0) {
+		_gpio_ctl_en = true;
 
-		if (_parameters.gpio_rc_channel > 0) {
-			_gpio_ctl_en = true;
+		input_rc_s rc;
 
-			input_rc_s rc;
-			const bool have_rc = _input_rc_sub.copy(&rc);
-
-			if (have_rc
-				&& !rc.rc_lost
-				&& rc.channel_count >= _parameters.gpio_rc_channel) {
-
+		if (_input_rc_sub.update(&rc)) {
+			if (!rc.rc_lost && rc.channel_count >= _parameters.gpio_rc_channel) {
 				const uint16_t pwm = rc.values[_parameters.gpio_rc_channel - 1];
 				const int32_t low = _parameters.gpio_pwm_min;
 				const int32_t high = _parameters.gpio_pwm_max;
+
+				const bool was_high = _gpio_ctl_high;
 
 				if (_gpio_ctl_high) {
 					if (pwm > high || pwm < low) {
 						_gpio_ctl_high = false;
 					}
+
 				} else {
 					if (pwm <= high && pwm >= low) {
 						_gpio_ctl_high = true;
 					}
 				}
-				PX4_INFO("Channel %d PWM: %d, GPIO control: %s", _parameters.gpio_rc_channel, (int)pwm, _gpio_ctl_high ? "HIGH" : "LOW");
-			}
-			else {
-				PX4_WARN("No RC input or channel count less than configured GPIO RC channel");
-			}
 
+				if (_gpio_ctl_high != was_high || _gpio_rc_lost) {
+					PX4_INFO("Channel %d PWM: %d, GPIO control: %s", _parameters.gpio_rc_channel, (int)pwm,
+						 _gpio_ctl_high ? "HIGH" : "LOW");
+				}
+
+				_gpio_rc_lost = false;
+
+			} else if (rc.rc_lost && !_gpio_rc_lost) {
+				// RC lost (e.g. an ELRS team race deselect): hold the last state,
+				// or drive the GPIO to the state VOXL_ESC_GPIO_LS asks for
+				_gpio_rc_lost = true;
+
+				if (_parameters.gpio_rc_loss_state == 0) {
+					_gpio_ctl_high = false;
+
+				} else if (_parameters.gpio_rc_loss_state == 1) {
+					_gpio_ctl_high = true;
+				}
+
+				PX4_WARN("GPIO control: RC lost, GPIO %s", _gpio_ctl_high ? "HIGH" : "LOW");
+			}
 		}
-
 	}
 
 	if (!_outputs_on) {
@@ -1723,6 +1746,7 @@ void VoxlEsc::print_params()
 	PX4_INFO("Params: VOXL_ESC_GPIO_RC: %" PRId32, _parameters.gpio_rc_channel);
 	PX4_INFO("Params: VOXL_ESC_GPIO_MN: %" PRId32, _parameters.gpio_pwm_min);
 	PX4_INFO("Params: VOXL_ESC_GPIO_MX: %" PRId32, _parameters.gpio_pwm_max);
+	PX4_INFO("Params: VOXL_ESC_GPIO_LS: %" PRId32, _parameters.gpio_rc_loss_state);
 
 	PX4_INFO("Params: VOXL_ESC_CMD: %" PRId32, _parameters.cmd_type);
 }

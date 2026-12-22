@@ -178,6 +178,7 @@ private:
 		int32_t		gpio_rc_channel{-1};
 		int32_t		gpio_pwm_min{-1};
 		int32_t 	gpio_pwm_max{-1};
+		int32_t		gpio_rc_loss_state{-1};
 		int32_t		cmd_type{0};
 		int32_t		turtle_button_on{-1};
 	} voxl_esc_params_t;
@@ -251,6 +252,7 @@ private:
 	bool			_gpio_ctl_en{false};
 	bool			_gpio_ctl_high{true};
 	bool			_prev_gpio_ctl_high{true};
+	bool			_gpio_rc_lost{false};
 
 	uint16_t		_cmd_id{0};
 	Command			_current_cmd;
