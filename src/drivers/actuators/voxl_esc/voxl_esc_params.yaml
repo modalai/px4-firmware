@@ -216,6 +216,21 @@ parameters:
       unit: us
       min: -1
       max: 2100
+    VOXL_ESC_GPIO_LS:
+      description:
+        short: GPIO state on RC loss
+        long: |-
+          What GPIO control does when RC is lost, for example when an ELRS
+          team race switch deselects this vehicle. RC counts as lost when
+          input_rc reports rc_lost or rc_failsafe, or when no valid input_rc
+          arrives for 500 ms. Hold keeps the last state, so a normal RC loss
+          does not change it.
+      type: enum
+      values:
+        -1: Hold last state
+        0: Low
+        1: High
+      default: -1
     VOXL_ESC_CMD:
       description:
         short: UART ESC command type
