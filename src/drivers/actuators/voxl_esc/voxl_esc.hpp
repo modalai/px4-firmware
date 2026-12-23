@@ -253,6 +253,8 @@ private:
 	bool			_gpio_ctl_high{true};
 	bool			_prev_gpio_ctl_high{true};
 	bool			_gpio_rc_lost{false};
+	hrt_abstime		_gpio_rc_last_valid{0};
+	static constexpr hrt_abstime GPIO_RC_TIMEOUT_US{500_ms};
 
 	uint16_t		_cmd_id{0};
 	Command			_current_cmd;

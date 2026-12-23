@@ -1547,9 +1547,10 @@ void VoxlEsc::Run()
 		_gpio_ctl_en = true;
 
 		input_rc_s rc;
+		bool rc_lost = false;
 
 		if (_input_rc_sub.update(&rc)) {
-			if (!rc.rc_lost && rc.channel_count >= _parameters.gpio_rc_channel) {
+			if (!rc.rc_lost && !rc.rc_failsafe && rc.channel_count >= _parameters.gpio_rc_channel) {
 				const uint16_t pwm = rc.values[_parameters.gpio_rc_channel - 1];
 				const int32_t low = _parameters.gpio_pwm_min;
 				const int32_t high = _parameters.gpio_pwm_max;
@@ -1573,21 +1574,32 @@ void VoxlEsc::Run()
 				}
 
 				_gpio_rc_lost = false;
+				_gpio_rc_last_valid = hrt_absolute_time();
 
-			} else if (rc.rc_lost && !_gpio_rc_lost) {
-				// RC lost (e.g. an ELRS team race deselect): hold the last state,
-				// or drive the GPIO to the state VOXL_ESC_GPIO_LS asks for
-				_gpio_rc_lost = true;
-
-				if (_parameters.gpio_rc_loss_state == 0) {
-					_gpio_ctl_high = false;
-
-				} else if (_parameters.gpio_rc_loss_state == 1) {
-					_gpio_ctl_high = true;
-				}
-
-				PX4_WARN("GPIO control: RC lost, GPIO %s", _gpio_ctl_high ? "HIGH" : "LOW");
+			} else if (rc.rc_lost || rc.rc_failsafe) {
+				rc_lost = true;
 			}
+		}
+
+		// input_rc can also just stop (e.g. RC_OVERRIDE over MAVLink with no
+		// crsf_rc driver), so a gap in valid RC counts as a loss too
+		if (_gpio_rc_last_valid != 0 && hrt_elapsed_time(&_gpio_rc_last_valid) > GPIO_RC_TIMEOUT_US) {
+			rc_lost = true;
+		}
+
+		if (rc_lost && !_gpio_rc_lost) {
+			// RC lost (e.g. an ELRS team race deselect): hold the last state,
+			// or drive the GPIO to the state VOXL_ESC_GPIO_LS asks for
+			_gpio_rc_lost = true;
+
+			if (_parameters.gpio_rc_loss_state == 0) {
+				_gpio_ctl_high = false;
+
+			} else if (_parameters.gpio_rc_loss_state == 1) {
+				_gpio_ctl_high = true;
+			}
+
+			PX4_WARN("GPIO control: RC lost, GPIO %s", _gpio_ctl_high ? "HIGH" : "LOW");
 		}
 	}
 
